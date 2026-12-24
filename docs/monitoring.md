@@ -10,7 +10,7 @@ Every instance serves metrics in the Prometheus text format at
 https://<your Belfry server>/api/v2/metrics/
 ```
 
-Only a **system administrator or system auditor** can read them, with HTTP basic authentication (a username and password, as for the rest of the API, see the [FAQ](faq.md#can-i-log-in-with-ldap-saml-or-oidc)). Create a user of the type *System Auditor* for Prometheus: it can read but not change anything.
+Only a **system administrator or system auditor** can read them, with HTTP basic authentication (a username and password, as for the rest of the API), or with an [API token](api-tokens.md) of a local service account (Belfry 1.4.0 and newer). Create a user of the type *System Auditor* for Prometheus: it can read but not change anything.
 
 ```bash
 curl -s -u metrics:<password> https://belfry.example.com/api/v2/metrics/ | grep '^awx_instance_'

@@ -24,7 +24,13 @@ Only by restoring the backup you took before migrating, with awx-operator. See [
 
 ## Can I log in with LDAP, SAML or OIDC?
 
-Not yet. Belfry 1.x supports only local username and password login. LDAP, SAML, OIDC and social login (GitHub, Google, Azure AD), RADIUS and TACACS+ existed in AWX {{ awx.version }}, but were removed from AWX's development branch afterwards, so Belfry does not have them. API tokens are gone as well: scripts, CI jobs, the `awx.awx` collection and the `awx` CLI that use a token stop working and must use a username and password over HTTPS for now. Tokens are planned to return, without a date. Support through django-ansible-base authenticators is planned, without a date. If you depend on external login, do not migrate yet. See [Migrating](migrate.md#login-methods).
+SAML and OIDC: yes, since Belfry 1.4.0. Belfry supports Okta, Microsoft Entra ID (with or without a client secret), generic OpenID Connect providers and SAML, next to local users. See [Single sign-on](sso.md). Generic OIDC is not tested with Google yet.
+
+LDAP, RADIUS, TACACS+ and GitHub login existed in AWX {{ awx.version }}, but were removed from AWX's development branch afterwards, so Belfry does not have them, and has no date for them. If you depend on LDAP, think about moving to OIDC or SAML at your identity provider. Belfry 1.4.0 keeps your old login settings when you migrate (it does not use or show them), and does not import them: you set up the new login methods by hand. See [Migrating](migrate.md#login-methods).
+
+## Does Belfry have API tokens?
+
+Yes, since Belfry 1.4.0: [API tokens](api-tokens.md). Personal access tokens of AWX {{ awx.version }} are imported when you migrate with 1.4.0 or newer, and keep working. Belfry 1.0.0 to 1.3.3 do not have tokens: scripts use a username and password there. OAuth applications are not supported.
 
 The status of each login method and of API tokens is in [What changes compared with AWX {{ awx.version }}](changes-since-awx.md#3-login-and-api-tokens).
 

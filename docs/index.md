@@ -3,12 +3,13 @@
 **Belfry** is a community continuation of [AWX](https://github.com/ansible/awx): a web UI, REST API and task engine for running Ansible automation at scale, with a Kubernetes operator to deploy it. These guides are for people who know AWX and want to install Belfry or move an existing AWX installation to it.
 
 !!! tip "Coming from AWX {{ awx.version }}? Read what changes"
-    What you gain, what works differently, what is missing (including login and API tokens) and what to do before you move: [What changes compared with AWX {{ awx.version }}](changes-since-awx.md). It has a short summary for the person who decides.
+    What you gain, what works differently, what is missing and what to do before you move: [What changes compared with AWX {{ awx.version }}](changes-since-awx.md). It has a short summary for the person who decides.
 
 <div class="grid cards" markdown>
 
 - **[Install Belfry](install.md)** on Kubernetes with the operator manifests or the Helm chart.
 - **[What changes compared with AWX {{ awx.version }}](changes-since-awx.md)**: gains, differences, missing features and what to do.
+- **[Single sign-on](sso.md)** and **[API tokens](api-tokens.md)**: log in with Okta, Microsoft Entra ID, OIDC or SAML, and call the API from scripts without a password.
 - **[Migrate from AWX](migrate.md)** {{ awx.version }} (awx-operator {{ awx.operator_version }}) to Belfry, in place, with a backup to fall back on.
 - **[Plan a production installation](planning.md)**: size, database, storage, high availability, TLS, private registries and what to save. Then [monitor](monitoring.md), [troubleshoot](troubleshooting.md) and [uninstall](uninstall.md).
 - **[Belfry vs AWX](https://belfry-project.github.io/)**: every component version and change compared with the last AWX release.

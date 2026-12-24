@@ -151,6 +151,8 @@ spec:
   admin_password_secret: awx-admin-password
 ```
 
+From Belfry 1.4.0 you can add login through Okta, Microsoft Entra ID, OIDC or SAML for your users, see [Single sign-on](sso.md). Keep this local `admin` user as backup access. Scripts can use [API tokens](api-tokens.md).
+
 ## 4. Expose the service
 
 The operator creates the service `<name>-service` on port 80. Choose how to reach it:

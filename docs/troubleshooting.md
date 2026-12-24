@@ -105,7 +105,7 @@ A pending job has not started yet. Check in this order:
     ```
 
     It prints `Password updated`.
-- **LDAP, SAML, OIDC and API tokens** do not exist in Belfry 1.x. Only local users with a password can log in, and scripts use a username and password. See the [FAQ](faq.md#can-i-log-in-with-ldap-saml-or-oidc). Users that came from external login in AWX need a local password, see [Migrating](migrate.md#login-methods).
+- **Single sign-on** (OIDC and SAML) and **API tokens** exist from Belfry 1.4.0. A failed single sign-on login returns to `/?auth_failed=<code>`: see the [error codes](sso.md#troubleshooting). Belfry 1.0.0 to 1.3.3 allow only local users with a password, and scripts use a username and password. LDAP, RADIUS and TACACS+ are not supported. Users that came from external login in AWX need a link to a login method (see [Linking migrated users](sso.md#linking)) or a local password, see [Migrating](migrate.md#login-methods).
 - **Secure cookies.** With `csrf_cookie_secure: true` or `session_cookie_secure: true`, the browser sends the cookies only over HTTPS. A login through plain HTTP, for example on a NodePort, then fails. Use HTTPS, or turn the settings off for the test.
 
 ## What to include in a bug report
