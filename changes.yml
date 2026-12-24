@@ -414,7 +414,7 @@ changes:
       execution environment pins its base image by digest and its collections to exact
       versions. It installs awxkit and the awx.awx collection from the newest Belfry
       release that exists when it is built, so the execution environment of release
-      1.3.1 contains the 1.2.0 packages.
+      1.3.2 contains the 1.3.1 packages.
     links:
       - belfry-project/belfry#3
       - belfry-project/belfry-ee#2
