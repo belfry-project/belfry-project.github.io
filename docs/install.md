@@ -7,7 +7,7 @@ Belfry runs on Kubernetes and is managed by **belfry-operator**: you install the
 
 ## Requirements
 
-- A Kubernetes cluster that is still supported upstream, on amd64 or arm64 nodes. The operator's tests run on [kind](https://kind.sigs.k8s.io/); OpenShift works as with awx-operator.
+- A Kubernetes cluster that is still supported upstream, on amd64 or arm64 nodes. The operator's tests run on [kind](https://kind.sigs.k8s.io/). A single server with k3s on AlmaLinux 10 is tested as well. OpenShift works as with awx-operator.
 - For a small instance, at least 2 CPUs and 4 GB of memory available, more for real workloads.
 - A default StorageClass, for the PostgreSQL volume (or bring your own database, see the [operator reference](https://belfry-project.github.io/docs/operator/user-guide/database-configuration.html)).
 - `kubectl` with access to the cluster, and [Helm](https://helm.sh/) 3 if you use the chart.
@@ -104,11 +104,20 @@ kubectl -n awx get awx,pods,jobs
 kubectl -n awx logs -f deployment/awx-operator-controller-manager -c awx-manager
 ```
 
-Belfry is ready when both deployments are rolled out:
+Belfry is ready when both deployments are rolled out. The operator needs some time to create them, and `rollout status` fails with `NotFound` before they exist, so wait for them first:
 
 ```bash
+kubectl -n awx wait --for=create deployment/awx-web deployment/awx-task --timeout=5m
 kubectl -n awx rollout status deployment/awx-web --timeout=20m
 kubectl -n awx rollout status deployment/awx-task --timeout=20m
+```
+
+`kubectl wait --for=create` needs kubectl 1.31 or newer. With an older kubectl, repeat `kubectl -n awx get deployment awx-web awx-task` until both exist.
+
+For scripts: right after the rollout, API writes can still fail with HTTP 500 for about 20 seconds, until the task pod has registered its instance. `/api/v2/ping/` needs no login and lists the instances. Wait until one has a capacity above 0 (this example needs `curl` and `jq`):
+
+```bash
+until curl -sk https://<your Belfry server>/api/v2/ping/ | jq -e '[.instances[] | select(.capacity > 0)] | length > 0' >/dev/null; do sleep 5; done
 ```
 
 The resource is still named `AWX`, and the objects are still called `awx-...`, so that existing installations keep working. See the [operator reference](https://belfry-project.github.io/docs/operator/) for every field of the resource: resources, node placement, external databases, LDAP, extra settings, and more.
