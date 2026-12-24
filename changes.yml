@@ -53,6 +53,36 @@ changes:
       - belfry-project/belfry-operator#78
 
   - category: fixes
+    title: Web requests may take 120 seconds again
+    description: >-
+      In 1.0.0 to 1.3.3 the operator cut web requests after 10 seconds (uWSGI) and 15
+      seconds (NGINX), and PostgreSQL cancelled queries after 9 seconds, so slow API
+      calls on large installations failed with a 503. AWX 24.6.1 allowed 120 seconds.
+      The limit is 120 seconds again. The annotation aap.ansible.io/client-request-timeout
+      on the AWX resource is now the limit itself. The ingress controller has a limit of
+      its own.
+    links:
+      - belfry-project/belfry-operator#81
+
+  - category: fixes
+    title: Databases from AWX get their migration history repaired
+    description: >-
+      awx-manage migrate repairs the migration history of the OAuth 2 provider in a
+      database that came from AWX 24.6.1 before it migrates. Nothing to do.
+    links:
+      - belfry-project/belfry#123
+
+  - category: fixes
+    title: Login methods refuse a wrong site address
+    description: >-
+      A login method cannot be created or turned on while the Base URL of the service is
+      empty, the installation placeholder, not https or without a host. Starting a login
+      with a wrong address never answers 500: the login page shows the error code
+      site_url_misconfigured. The callback URL follows a changed Base URL.
+    links:
+      - belfry-project/belfry#125
+
+  - category: fixes
     title: "Security: OIDC login is bound to the browser that started it"
     description: >-
       Every OIDC login gets its own nonce and PKCE verifier in the session of the

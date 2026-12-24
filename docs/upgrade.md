@@ -95,6 +95,8 @@ With `auto_upgrade: false` in an `AWX` resource, the operator leaves a running i
 
 Any 1.x release can be upgraded straight to 1.4.0. Your `AWX` resource needs no changes, and nothing needs to be done by hand afterwards. Read this list first, because some things change on upgrade.
 
+**Databases that came from AWX** get their migration history repaired automatically by `awx-manage migrate` before it migrates (1.4.0 and newer); there is nothing to do.
+
 **Good to know if you come from AWX.** Belfry refuses notifications (webhook, Mattermost, Rocket.Chat, Grafana) to hosts that resolve to private, loopback or reserved addresses, until you list them in the setting `NOTIFICATION_IP_ALLOW_LIST` (Settings, System). This applies since 1.0.0, so a 1.x installation that already runs is not changed by 1.4.0. A CA certificate without the `keyUsage` extension is refused by Python 3.13 and newer. Details and the check: [Migrating](migrate.md#before-switch).
 
 **Security fixes first (all 1.x).** What you have to do is in bold.
