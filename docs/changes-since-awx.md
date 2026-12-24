@@ -236,7 +236,18 @@ Belfry runs like AWX on several nodes, and we tested it on three nodes (Belfry 1
 | **Mattermost, Rocket.Chat and Grafana notifications do not follow redirects.** A webhook still follows 301 and 307, and checks each target against the list. | Low | If a destination answers with a redirect, use its final address. |
 | **Company certificate authorities are checked strictly.** Python 3.13 and newer refuse a CA certificate without the `keyUsage` extension, or without a subject key identifier. AWX {{ awx.version }} accepted them. | **Medium to high** if you use an internal CA | Check the CA with `openssl x509 -in ca.crt -noout -ext keyUsage,basicConstraints,subjectKeyIdentifier`, and issue it again if needed. See [Migrating](migrate.md#before-switch). The exact scope is still being tested. |
 
-## 6. What is missing
+### 5.8 Stricter checks and limits
+
+| What changes | Effect | What to do |
+|---|---|---|
+| **Web requests are cut after about 10 seconds.** The operator's `client_request_timeout` (default 30 seconds) sets the uWSGI limit to a third of it (10 seconds) and the nginx read timeout to half (15 seconds). The database cancels queries a little before that. AWX {{ awx.version }} had no uWSGI limit and waited 120 seconds in nginx. Slow API calls (very large lists, imports, launches with very many hosts) fail with `503 Service Unavailable`. | **High** for slow API clients | Set the annotation `aap.ansible.io/client-request-timeout: "120s"` on the `AWX` resource (the value must be a number of seconds with `s`), and check slow calls. Since 1.0.0. |
+| **IRC notifications with "SSL Connection" fail.** The code uses `ssl.wrap_socket`, which Python 3.12 and newer no longer have. A bug, not a rule. | Medium for IRC users | Use a notification type other than IRC with SSL until it is fixed. Since 1.0.0. |
+| **Inventory source paths may not contain `..`.** Creating or changing one fails with `Enter a path that does not include '..' path segments.` An unchanged value on an existing source stays. | Low | Use paths relative to the project root. Since 1.0.0. |
+| **Schedules need a positive `INTERVAL`.** A rule with `INTERVAL=0` fails with `INTERVAL must be a positive integer`. | Low | Fix the rule. Since 1.0.0. |
+| **Container group pod specs cannot turn on the service account token.** `automountServiceAccountToken: true` fails with `automountServiceAccountToken is not allowed for security reasons`. | Low | Remove it. Since 1.0.0. |
+| **Setting a webhook credential needs the use role** on that credential (1.4.0 and newer), and copying a credential needs it to belong to an organization (only superusers copy one without). | Low | Expect `403` where an organization administrator without use rights was allowed. |
+| **Removed:** the `awx.awx` modules `token` and `application`, the `awx-manage` commands `cleanup_tokens` (now `cleanup_expired_tokens`), `graph_jobs` and `dump_auth_config`, the API paths `/api/v2/applications/` and `/api/v2/users/ID/authorized_tokens/`, and `/api/v2/auth/`. | Medium for scripts | Search your playbooks and cron jobs for them. Since 1.0.0 (tokens return, personal only, in 1.4.0). |
+
 
 We prefer to say this plainly. "Not planned yet" means: no date and no promise.
 
