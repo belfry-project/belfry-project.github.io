@@ -26,6 +26,10 @@ The same schema is available as ReDoc at `/api/v2/docs/redoc/` and as JSON at
 `/api/v2/docs/schema/`. Swagger UI and ReDoc are served by Belfry itself; the pages
 load nothing from other sites.
 
+## Scripts and tokens
+
+Scripts can send a username and password, or from Belfry 1.4.0 an API token in the header `Authorization: Bearer <token>`: see [API tokens](api-tokens.md).
+
 ## Browsable API
 
 Open `https://<your Belfry server>/api/` in a browser to browse the API page by page:

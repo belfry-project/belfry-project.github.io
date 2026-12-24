@@ -21,6 +21,79 @@ categories:
     title: An independent project
 
 changes:
+  - category: features
+    title: Single sign-on with Okta, Microsoft Entra ID, OIDC and SAML
+    description: >-
+      Administrators can add login methods for Okta, Microsoft Entra ID (with a client
+      secret, or without one through workload identity federation on Kubernetes), any
+      OpenID Connect provider and SAML. Each gets a login button next to the local
+      form. Groups from the provider turn into superuser, organization, team and role
+      rights through maps. A first login always makes a new user: linking to an existing
+      user is opt-in per login method and never takes over a user with a password, a
+      superuser or a system auditor. A SAML response must always be signed. Local
+      accounts stay as backup access. See the Single sign-on page. LDAP, RADIUS,
+      TACACS+ and GitHub login are not part of this.
+    links:
+      - belfry-project/belfry#82
+      - belfry-project/belfry-ui#32
+    urls:
+      - title: Single sign-on
+        url: https://belfry-project.github.io/docs/sso/
+
+  - category: features
+    title: API tokens are back
+    description: >-
+      Users can create API tokens (read or write access) in the web UI or the API and
+      use them with the awx CLI, the awx.awx collection and curl. Tokens are shown once
+      and stored only as a hash, expire after one year by default, and can be revoked.
+      Administrators create tokens for service accounts with awx-manage
+      create_oauth2_token. Users of single sign-on cannot use tokens unless the setting
+      ALLOW_OAUTH2_FOR_EXTERNAL_USERS is on. OAuth applications are not part of this.
+    links:
+      - belfry-project/belfry#80
+      - belfry-project/belfry-ui#33
+    urls:
+      - title: API tokens
+        url: https://belfry-project.github.io/docs/api-tokens/
+
+  - category: upgrade
+    title: Login settings and API tokens are kept when migrating from AWX
+    description: >-
+      The migration from AWX 24.6.1 no longer deletes the LDAP, SAML, OIDC, RADIUS,
+      TACACS+ and social login settings, the LDAP distinguished names, the user links
+      and the API tokens. They are kept under hidden names or in archive tables, and
+      personal API tokens are imported so that scripts keep working. The old settings are
+      not used and not imported into the new login methods. A database that was already
+      migrated with an older Belfry version cannot be repaired.
+    links:
+      - belfry-project/belfry#104
+
+  - category: fixes
+    title: Jobs end after a database outage
+    description: >-
+      After a database outage of several minutes, jobs could stay running for an hour or
+      more and could not be canceled. Jobs now save their final result when the database
+      is back, or end as canceled or error when the result cannot be recovered. They
+      never end as successful by mistake. The operator also sets connection timeouts and
+      TCP keepalives for the database, so a dead connection is dropped quickly.
+    links:
+      - belfry-project/belfry#117
+      - belfry-project/belfry-operator#75
+
+  - category: upgrade
+    title: Data safety for external databases, CRDs and Helm
+    description: >-
+      A restore refuses to overwrite an external database that has data, unless you set
+      confirm_overwrite_external_database. The operator stops the old web and task pods
+      before it migrates an external database. The CRDs are protected against pruning by
+      Argo CD and kustomize. The Helm chart keeps the AWX resource and its key secrets
+      on helm uninstall (value keepOnUninstall).
+    links:
+      - belfry-project/belfry-operator#65
+      - belfry-project/belfry-operator#66
+      - belfry-project/belfry-operator#63
+      - belfry-project/helm-charts#21
+
   - category: fixes
     title: Cloud credential types and external secret lookups work again
     description: >-
@@ -515,17 +588,18 @@ changes:
       - belfry-project/belfry-ee#2
 
   - category: missing
-    title: "Login methods: local username and password only"
+    title: "Login methods: LDAP, RADIUS, TACACS+ and GitHub are missing"
     description: >-
-      This is a step back. AWX 24.6.1 can log in users through LDAP, SAML, OIDC and social
-      login (GitHub, Google, Azure AD), RADIUS and TACACS+. These were removed from AWX's
-      development branch after that release, so Belfry 1.x supports only local username and
-      password login. API tokens and OAuth applications were removed there as well, so
-      scripts, CI jobs, the awx.awx collection and the awx CLI that use a token stop working
-      and must use a username and password over HTTPS. Tokens are planned to return, without a date. Users created by external login stay as user
-      records but need a local password set by an administrator. Support through
-      django-ansible-base authenticators is planned, without a date. If you depend on
-      external login, do not migrate yet.
+      AWX 24.6.1 can log in users through LDAP, SAML, OIDC and social login (GitHub, Google,
+      Azure AD), RADIUS and TACACS+. These were removed from AWX's development branch after
+      that release. Belfry 1.4.0 brings back OIDC (Okta, Microsoft Entra ID and generic
+      providers) and SAML, and API tokens. LDAP, RADIUS, TACACS+ and GitHub login, a login
+      specific to Google (generic OIDC is not tested with Google yet), OAuth applications and
+      an import of the old login settings are not part of Belfry yet, without a date. Users
+      created by these methods stay as user records but need a local password set by an
+      administrator, or a link to a new login method. Belfry 1.0.0 to 1.3.3 have only local
+      username and password login and no API tokens. If you depend on LDAP, do not migrate
+      yet, or move to OIDC or SAML at your identity provider first.
     urls:
       - title: Migration guide
         url: https://belfry-project.github.io/docs/migrate/#login-methods
