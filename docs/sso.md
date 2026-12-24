@@ -13,6 +13,7 @@ Single sign-on is new in Belfry 1.4.0. AWX {{ awx.version }} had more login type
 - A user presses the button, signs in at the identity provider, and comes back to Belfry signed in. Belfry does not store the tokens of the provider.
 - Users created this way have **no password** in Belfry. They log in only through their provider. Belfry refuses to set a password for them, also for administrators.
 - Rights follow the provider: **maps** turn groups (or other attributes) from the provider into superuser, organization, team or role rights. Rights are updated at every login.
+- **Every OIDC login is bound to the browser that started it.** It must be finished in that browser, within ten minutes (up to ten logins can be open side by side, for example in several tabs). The answer of the provider is accepted only for the login it belongs to, and PKCE (S256) and the state are always on: no setting can switch them off.
 - Login must start at Belfry. Starting from the tile in the Okta or Entra dashboard (provider-initiated login) is not supported for SAML and ends in the error code `invalid_state`.
 
 ## Before you start
@@ -276,7 +277,7 @@ When a login fails, the browser returns to Belfry at `/?auth_failed=<code>`, and
 |---|---|
 | `authenticator_disabled` | The login method is disabled. |
 | `invalid_token` | The provider sent a token or response that Belfry could not accept: signature, issuer, audience, nonce, expiry. For SAML also destination, replay and time. Check the log, the issuer, the certificate and the clocks. |
-| `invalid_state` | The login session expired or does not belong to this browser. Try again, from the Belfry button. For SAML: login must be started and finished in the same browser within 10 minutes, with cookies on. Provider-initiated login gives this code too. |
+| `invalid_state` | The login session expired (ten minutes) or does not belong to this browser: OIDC and SAML logins must be finished in the browser that started them. Try again, from the Belfry button. For SAML: login must be started and finished in the same browser within 10 minutes, with cookies on. Provider-initiated login gives this code too. |
 | `canceled` | The user canceled the login at the provider. |
 | `wrong_tenant` | Entra ID: the login is not from the configured tenant. Check `TENANT_ID`. |
 | `federated_token_unavailable` | Entra ID without secret: Belfry could not read its token file. Check the volume and the mount on the **web** container, and `AZURE_FEDERATED_TOKEN_FILE`. The log names the path and the reason. |
