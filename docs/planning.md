@@ -27,7 +27,7 @@ That is about 0.66 CPU and 0.8 GiB of memory in requests. The init containers (1
 |  | Managed (default) | External |
 |---|---|---|
 | Who runs PostgreSQL | The operator: one StatefulSet pod `awx-postgres-18` with one volume | You |
-| PostgreSQL version | 18 (`quay.io/sclorg/postgresql-18-c10s`) | Belfry needs 12 or newer, and stops with an error on older versions |
+| PostgreSQL version | 18 (`quay.io/sclorg/postgresql-18-c10s`) | Belfry needs 14 or newer: Django 5.2 refuses older servers (Belfry's own check only tests for 12) |
 | Network | Only the pods of the instance, the operator and its backup, restore and migration pods can connect (NetworkPolicy) | The Belfry pods need to reach it; the operator does not limit their traffic out |
 | Upgrades | The operator moves it to a new PostgreSQL version when needed, see [PostgreSQL 18](upgrade.md#postgresql-18) | You |
 | Backups | You create `AWXBackup` resources | Yours, and `AWXBackup` resources |
