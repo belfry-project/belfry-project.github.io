@@ -267,7 +267,9 @@ Switch the option off again when everybody has logged in once. Administrators wh
 - Local login stays. The login page always has the username and password form next to the buttons.
 - When the provider is down, SSO shows `provider_unavailable`, and local users still log in.
 - Keep a local superuser, and keep its password in your password store. `awx-manage createsuperuser` creates one, and `awx-manage update_password` sets a password.
-- Do not set `DISABLE_LOCAL_AUTH` before you have tested single sign-on with a real login. While it is on, only single sign-on users can log in.
+- **Switching local login off.** The setting `DISABLE_LOCAL_AUTH` (Settings, Authentication, "Disable the built-in authentication system", also in the API under `/api/v2/settings/authentication/`) can be turned on as soon as at least one external login method is enabled. Before 1.4.0 it was always refused. **Effect: local users are logged out at once and cannot log in again**; only single sign-on users can. While it is on, the last enabled login method cannot be disabled or deleted, so you cannot lock yourself out by accident.
+- **Test single sign-on first.** Log in through the provider with an administrator account (a user whose group map makes it a superuser) in a separate browser session, and check that it has the rights you need, before you turn local login off.
+- **The way back.** If single sign-on stops working, run in a web or task pod: `awx-manage enable_local_authentication --enable`. It sets `DISABLE_LOCAL_AUTH` back to false, and local users can log in again.
 
 ## Troubleshooting { #troubleshooting }
 

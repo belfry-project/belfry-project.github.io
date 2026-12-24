@@ -53,6 +53,27 @@ changes:
       - belfry-project/belfry-operator#78
 
   - category: fixes
+    title: A restore right after the instance was deleted completes
+    description: >-
+      In 1.0.0 to 1.3.3, an AWXRestore created a few seconds after the AWX resource of
+      the same name was deleted could hang for up to 24 hours, because the operator was
+      still working on the deleted resource. The run of the deleted resource ends now.
+      If it happens on an older version, restart the operator pod: the restore then
+      completes by itself.
+    links:
+      - belfry-project/belfry-operator#82
+
+  - category: features
+    title: Local login can be switched off when single sign-on works
+    description: >-
+      The setting DISABLE_LOCAL_AUTH can be turned on in the web UI and the API as soon as
+      one external login method is enabled. Before, it was always refused. Local users
+      are logged out at once. awx-manage enable_local_authentication --enable turns local
+      login back on. Test single sign-on with an administrator first.
+    links:
+      - belfry-project/belfry#125
+
+  - category: fixes
     title: Web requests may take 120 seconds again
     description: >-
       In 1.0.0 to 1.3.3 the operator cut web requests after 10 seconds (uWSGI) and 15
