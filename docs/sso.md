@@ -19,7 +19,7 @@ Single sign-on is new in Belfry 1.4.0. AWX {{ awx.version }} had more login type
 ## Before you start
 
 1. Open Belfry over **https** at its final address.
-2. Set **Base URL of the service** (setting `TOWER_URL_BASE`, in Settings, System) to that address, for example `https://belfry.example.com`. Belfry builds the callback URL from it, not from the address of the request. A wrong value gives a wrong callback URL, and the provider refuses the login.
+2. Set **Base URL of the service** (setting `TOWER_URL_BASE`, in Settings, System) to that address, for example `https://belfry.example.com`. Belfry builds the callback URL from it, not from the address of the request. A wrong value gives a wrong callback URL, and the provider refuses the login. **Set it before you create a login method**: while it is empty, the placeholder `https://platformhost` of a new installation, not https or without a host, Belfry refuses to create or turn on a login method (error 400 that names the setting). If it is wrong when a user starts a login, the browser goes back to the login page with the error code `site_url_misconfigured`. The callback URL follows a changed Base URL, unless you entered the Callback URL by hand.
 3. Log in as a superuser. Only superusers can create or change login methods and maps.
 4. Keep a **local superuser with a known password**, for example the `admin` user of the `AWX` resource. It is your backup access, see [Local administrator as backup](#local-admin).
 
@@ -174,7 +174,7 @@ With the generic type, an existing user is linked by e-mail address only when th
 
 SAML works with Okta, Entra ID and other providers. Belfry always requires a **signed** response or assertion, and there is no setting to relax that. Belfry checks the issuer, audience, destination, recipient, the time window (60 seconds of clock difference are allowed), that the answer belongs to a login that this browser started, and that each assertion is used only once. SHA-1 signatures are refused. Keep the clock of the Belfry servers correct. The tolerance can be changed with the setting `EXTERNAL_AUTH_SAML_CLOCK_SKEW` (seconds, at most 300).
 
-Belfry needs a **stable user ID**. It never uses the e-mail address or the name as the ID of a person, because they can change. Use a persistent NameID, or an immutable attribute set in `UID_ATTRIBUTE`. Without one, the login is refused with `provider_misconfigured`.
+Belfry needs a **stable user ID**. It never uses the e-mail address or the name as the ID of a person, because they can change. Use a persistent NameID, or an immutable attribute set in `UID_ATTRIBUTE`. Without one, the login is refused with `provider_misconfigured`. With an empty `UID_ATTRIBUTE`, the identity provider must be **forced** to send a persistent NameID: in Keycloak turn on **Force name ID format** for the client and set the Name ID format to **persistent**; without it Keycloak answers with the format the user asks for or a transient one, and Belfry refuses the login. The web pod log then has an error line with `The identity provider did not send a stable user identifier: a persistent NameID, or the attribute configured as user id, is required.` Fix it at the provider, or set `UID_ATTRIBUTE` to an unchanging attribute.
 
 Fields of the SAML login method:
 
@@ -288,6 +288,7 @@ When a login fails, the browser returns to Belfry at `/?auth_failed=<code>`, and
 | `roles_failed` | The rights of the user could not be updated, so the login was refused. Try again, then check the log. |
 | `provider_unavailable` | The provider could not be reached (network, proxy, DNS), or answered with an error. |
 | `provider_misconfigured` | The answer of the provider does not match the settings: another issuer, the wrong cloud, or no stable user ID in a SAML response. |
+| `site_url_misconfigured` | The setting **Base URL of the service** (`TOWER_URL_BASE`) is empty, the placeholder `https://platformhost`, not https, or has no host, so Belfry cannot build a valid callback address. Set it to the https address of Belfry (Settings, System). Changing it also changes the callback URL of login methods that did not get one by hand: update the redirect URL at the provider. |
 | `account_conflict` | The user could not be created. |
 | `login_refused` | Generic refusal. |
 

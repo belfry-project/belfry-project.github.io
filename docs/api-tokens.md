@@ -63,9 +63,9 @@ You can allow it with the setting `ALLOW_OAUTH2_FOR_EXTERNAL_USERS` (Settings, A
 
 ## Tokens from AWX {{ awx.version }} { #from-awx }
 
-When you migrate from AWX {{ awx.version }}, Belfry 1.4.0 and newer imports the **personal access tokens**. The holder keeps using the same token, with the same access and the same expiry. Belfry never kept the plain token: it stores a hash, and so does the import. Not imported:
+When you migrate from AWX {{ awx.version }}, Belfry 1.4.0 and newer imports the **personal access tokens**. The holder keeps using the same token. The token keeps its expiry date, its description, its creation date and its last use; it is **not extended**, so a token that AWX created with a very distant expiry date keeps it. The scope is `read` or `write` as before; any other or empty scope becomes `read`. Belfry never kept the plain token: it stores a hash, and so does the import. Not imported:
 
-- tokens that are expired, and tokens of users that no longer exist;
+- tokens that are expired at the time of the migration, tokens of users that no longer exist, and rows without a valid hash;
 - tokens of **OAuth applications**: applications are not supported in Belfry, so these tokens stay in an archive table;
 - OAuth refresh tokens.
 
