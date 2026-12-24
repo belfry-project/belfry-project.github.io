@@ -486,8 +486,9 @@ changes:
       This is a step back. AWX 24.6.1 can log in users through LDAP, SAML, OIDC and social
       login (GitHub, Google, Azure AD), RADIUS and TACACS+. These were removed from AWX's
       development branch after that release, so Belfry 1.x supports only local username and
-      password login. OAuth2 tokens and applications were removed there as well, so API
-      clients use HTTP Basic authentication. Users created by external login stay as user
+      password login. API tokens and OAuth applications were removed there as well, so
+      scripts, CI jobs, the awx.awx collection and the awx CLI that use a token stop working
+      and must use a username and password over HTTPS. Tokens are planned to return, without a date. Users created by external login stay as user
       records but need a local password set by an administrator. Support through
       django-ansible-base authenticators is planned, without a date. If you depend on
       external login, do not migrate yet.
