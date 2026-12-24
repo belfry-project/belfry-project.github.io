@@ -11,6 +11,8 @@ categories:
     title: Upgrading from AWX
   - id: support
     title: Supported software instead of end-of-life versions
+  - id: missing
+    title: In AWX 24.6.1, not in Belfry
   - id: fixes
     title: Fixes
   - id: build
@@ -477,3 +479,18 @@ changes:
       - belfry-project/belfry#43
       - belfry-project/belfry-operator#5
       - belfry-project/belfry-ee#2
+
+  - category: missing
+    title: "Login methods: local username and password only"
+    description: >-
+      This is a step back. AWX 24.6.1 can log in users through LDAP, SAML, OIDC and social
+      login (GitHub, Google, Azure AD), RADIUS and TACACS+. These were removed from AWX's
+      development branch after that release, so Belfry 1.x supports only local username and
+      password login. OAuth2 tokens and applications were removed there as well, so API
+      clients use HTTP Basic authentication. Users created by external login stay as user
+      records but need a local password set by an administrator. Support through
+      django-ansible-base authenticators is planned, without a date. If you depend on
+      external login, do not migrate yet.
+    urls:
+      - title: Migration guide
+        url: https://belfry-project.github.io/docs/migrate/#login-methods
