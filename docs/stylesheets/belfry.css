@@ -43,3 +43,16 @@
 .md-typeset .headerlink:focus {
   color: var(--md-accent-fg-color);
 }
+
+/* Print and PDF: drop the navigation, keep tables and checklists together. */
+@media print {
+  .md-header, .md-tabs, .md-sidebar, .md-footer, .md-top, .md-source-file, .md-content__button {
+    display: none !important;
+  }
+  .md-content { margin: 0 !important; }
+  .md-typeset { font-size: 0.7rem; }
+  .md-typeset table:not([class]) { display: table; width: 100%; font-size: 0.65rem; page-break-inside: auto; }
+  .md-typeset tr { page-break-inside: avoid; }
+  .md-typeset h2, .md-typeset h3 { page-break-after: avoid; }
+  .md-typeset a { color: inherit; text-decoration: underline; }
+}
