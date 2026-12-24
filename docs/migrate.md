@@ -1,5 +1,8 @@
 # Migrating from AWX to Belfry
 
+!!! tip "What changes?"
+    To see what you gain, what works differently and what is missing before you plan, read [What changes compared with AWX {{ awx.version }}](changes-since-awx.md).
+
 This guide moves an existing AWX installation on Kubernetes to Belfry **in place**: you replace awx-operator with belfry-operator, and it upgrades the same `AWX` resource, database and secrets to Belfry. Your organizations, inventories, credentials, projects, templates, job history and cached facts stay.
 
 It takes about as long as an AWX upgrade: the web and task pods are replaced and the database is migrated, so plan a short maintenance window. Running jobs are interrupted.

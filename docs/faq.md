@@ -24,6 +24,8 @@ Only by restoring the backup you took before migrating, with awx-operator. See [
 
 Not yet. Belfry 1.x supports only local username and password login. LDAP, SAML, OIDC and social login (GitHub, Google, Azure AD), RADIUS and TACACS+ existed in AWX {{ awx.version }}, but were removed from AWX's development branch afterwards, so Belfry does not have them. API tokens are gone as well: scripts, CI jobs, the `awx.awx` collection and the `awx` CLI that use a token stop working and must use a username and password over HTTPS for now. Tokens are planned to return, without a date. Support through django-ansible-base authenticators is planned, without a date. If you depend on external login, do not migrate yet. See [Migrating](migrate.md#login-methods).
 
+The status of each login method and of API tokens is in [What changes compared with AWX {{ awx.version }}](changes-since-awx.md#3-login-and-api-tokens).
+
 ## Does Belfry work without Kubernetes?
 
 Like AWX, Belfry is only supported on Kubernetes, with the operator. The `docker-compose` environment is for development only, see [Contributing](contributing.md).

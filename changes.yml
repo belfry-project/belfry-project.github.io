@@ -500,3 +500,5 @@ changes:
     urls:
       - title: Migration guide
         url: https://belfry-project.github.io/docs/migrate/#login-methods
+      - title: What changes compared with AWX 24.6.1
+        url: https://belfry-project.github.io/docs/changes-since-awx/

@@ -47,6 +47,40 @@ extra:
     latest_ee_image: ghcr.io/belfry-project/belfry-ee:1.3.2
     # The ansible-core minor version in belfry-ee.
     ansible_core: "2.22"
+  # Status labels of docs/changes-since-awx.md. This is the one place to edit
+  # when a release ships: change "Coming in 1.4.0" to "Available since 1.4.0"
+  # for the items that are in it. The page uses {{ status.key }}.
+  status:
+    now_100: "Available since 1.0.0"
+    now_110: "Available since 1.1.0"
+    now_120: "Available since 1.2.0"
+    now_130: "Available since 1.3.0"
+    # 1.3.3: credential types and lookups, password rules, auditor role.
+    credtypes: "Coming in 1.3.3"
+    pwrules: "Coming in 1.3.3"
+    auditor: "Coming in 1.3.3"
+    # 1.4.0: login methods, tokens, login screens, keeping old data.
+    oidc: "Coming in 1.4.0"
+    okta: "Coming in 1.4.0"
+    entra: "Coming in 1.4.0"
+    entra_nosecret: "Coming in 1.4.0"
+    saml: "Coming in 1.4.0"
+    google: "Coming in 1.4.0 (generic OIDC, not tested with Google yet)"
+    tokens: "Coming in 1.4.0"
+    login_screens: "Coming in 1.4.0"
+    keep_old_data: "Coming in 1.4.0"
+    awx_login: "Coming in 1.4.0"
+    ui_sns: "Coming in 1.4.0"
+    ui_galaxy: "Coming in 1.4.0"
+    # Not planned yet: no date, no promise.
+    github: "Not planned yet"
+    ldap: "Not planned yet"
+    radius: "Not planned yet"
+    tacacs: "Not planned yet"
+    oauth_apps: "Not planned yet"
+    token_module: "Not planned yet"
+    import_settings: "Not planned yet"
+    terraform: "Not planned yet"
   # The last AWX release, which the migration guide starts from.
   awx:
     version: 24.6.1
@@ -128,6 +162,7 @@ nav:
       - Installing on Kubernetes: install.md
       - Planning a production installation: planning.md
       - Migrating from AWX: migrate.md
+      - What changes compared with AWX 24.6.1: changes-since-awx.md
   - Operating Belfry:
       - Upgrading Belfry: upgrade.md
       - Backup and restore: backup-restore.md
