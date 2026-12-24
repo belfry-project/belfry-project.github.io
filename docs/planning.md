@@ -32,6 +32,8 @@ That is about 0.66 CPU and 0.8 GiB of memory in requests. The init containers (1
 | Upgrades | The operator moves it to a new PostgreSQL version when needed, see [PostgreSQL 18](upgrade.md#postgresql-18) | You |
 | Backups | You create `AWXBackup` resources | Yours, and `AWXBackup` resources |
 
+**Connections.** One measurement with two web and two task pods: 26 idle connections, up to 79 while jobs run. Set `max_connections` of an external database well above this, and more for more pods or many parallel jobs. Check `awx_database_connections_total` ([Monitoring](monitoring.md)).
+
 Belfry's own tests run against the managed PostgreSQL 18. The project does not test other PostgreSQL versions, or external databases, in its continuous tests.
 
 ### Using an external database
