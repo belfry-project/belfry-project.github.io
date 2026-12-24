@@ -11,13 +11,19 @@ It takes about as long as an AWX upgrade: the web and task pods are replaced and
 
     **API tokens are gone too.** AWX {{ awx.version }} had personal access tokens and OAuth applications (`/api/v2/tokens/` and `/api/v2/applications/`). Belfry has no token endpoints, and the migration deletes all existing tokens and applications. Scripts, CI jobs, the `awx.awx` collection and the `awx` CLI that use a token stop working. Until tokens return (planned, without a date), use a username and password over HTTPS: the CLI takes `--conf.username` and `--conf.password` (or `CONTROLLER_USERNAME` and `CONTROLLER_PASSWORD`), the collection takes `controller_username` and `controller_password`. Use a dedicated local user for automation.
 
+!!! danger "Read this before you start: four ways to lose data"
+    1. **Never run `helm uninstall` on the awx-operator release as part of the migration.** If the release renders the `AWX` resource (`AWX.enabled: true` in its values), the uninstall deletes that resource and every secret the chart created (secret key, admin password, database configuration, TLS). Without the **secret key**, the credentials stored in the database cannot be read any more, even with a perfect database backup. Switch the same release with `helm upgrade`, see [step 4](#4-switch-the-operator).
+    2. **With an external (unmanaged) database, the migration changes your only copy.** The database is migrated in place and the migration cannot be reversed. Stop AWX and take a database snapshot first: [External database: stop AWX and take a snapshot](#external-database).
+    3. **An `AWXRestore` of a backup of an installation with an external database writes into that same external database**, with `pg_restore --clean`, because the backup holds the database secret with the host. It does so also when you restore into another namespace or another cluster that can reach the database. Do not use `AWXRestore` to try Belfry on a copy when the database is external.
+    4. **External PostgreSQL must be version 14 or newer.** Belfry's Django 5.2 refuses to connect to PostgreSQL 13 or older. Upgrade the database first, while you still run AWX {{ awx.version }}, and take a snapshot between the two changes.
+
 !!! success "Tested every week"
-    The steps below follow the automated [upgrade test](#what-the-upgrade-test-covers), which installs AWX {{ awx.version }} with awx-operator {{ awx.operator_version }}, creates data, switches to belfry-operator and checks the result. Steps the test does not cover are marked **Not covered by the upgrade test**.
+    The steps below follow the automated [upgrade test](#what-the-upgrade-test-covers), which installs AWX {{ awx.version }} with awx-operator {{ awx.operator_version }} (kustomize, with a managed database), creates data, switches to belfry-operator and checks the result. Steps the test does not cover are marked **Not covered by the upgrade test**. The test does not cover an external database, and not the Helm way of switching.
 
 ## Overview
 
 1. [Check the prerequisites](#1-check-the-prerequisites)
-2. [Take a backup](#2-take-a-backup) with awx-operator, and keep it
+2. [Take a backup](#2-take-a-backup) with awx-operator, and keep it. With an external database, then [stop AWX and take a snapshot](#external-database)
 3. [Check your `AWX` resource](#3-check-your-awx-resource) for pinned images
 4. [Switch the operator](#4-switch-the-operator) to belfry-operator
 5. [Watch the upgrade](#5-watch-the-upgrade)
@@ -83,7 +89,9 @@ Belfry's operator no longer uses kube-rbac-proxy: the metrics endpoint does its 
 
 **Image access.** The nodes must be able to pull `ghcr.io/belfry-project/belfry`, `belfry-ee` and `belfry-operator`, `docker.io/redis:8` and `quay.io/sclorg/postgresql-18-c10s`. For a mirror, see [Execution environments](execution-environments.md#private-registries) and the image fields in the [operator reference](https://belfry-project.github.io/docs/operator/user-guide/advanced-configuration/deploying-a-specific-version-of-awx.html).
 
-**Storage and downtime.** During the switch, the operator also moves the managed database from PostgreSQL 15 to [PostgreSQL 18](upgrade.md#postgresql-18). The cluster must be able to provision **a second database volume of the same size** as the current one; the old PVC `postgres-15-awx-postgres-15-0` is kept until you delete it. Belfry is unavailable while the data is copied and migrated. External (unmanaged) databases are not touched.
+**PostgreSQL version.** The database of Belfry must be **PostgreSQL 14 or newer**. A managed database is moved to PostgreSQL 18 by the operator. An external database is not touched: if it is older than 14, upgrade it first, with AWX {{ awx.version }} still running, and check that AWX works before you go on. PostgreSQL 15 should work, but only PostgreSQL 18 is tested.
+
+**Storage and downtime (managed database).** During the switch, the operator also moves the managed database from PostgreSQL 15 to [PostgreSQL 18](upgrade.md#postgresql-18). The cluster must be able to provision **a second database volume of the same size** as the current one; the old PVC `postgres-15-awx-postgres-15-0` is kept until you delete it. Belfry is unavailable while the data is copied and migrated. This paragraph is about the managed database only: with an external (unmanaged) database no volume is copied and nothing is kept, the operator migrates your database in place, see [External database](#external-database).
 
 ## 2. Take a backup
 
@@ -107,6 +115,41 @@ kubectl -n awx get awxbackup awx-before-belfry -o jsonpath='{.status}{"\n"}'
 ```
 
 The operator creates the PVC `awx-before-belfry-claim` for it, unless you set `backup_pvc`. Keep the `AWXBackup` resource and its PVC until you are sure you do not need to roll back: deleting the namespace deletes them too. Many users also copy the backup off the cluster, see [Backup and restore](backup-restore.md#copying-a-backup-off-the-cluster).
+
+## External database: stop AWX and take a snapshot { #external-database }
+
+**Only if your `AWX` resource uses an external database** (a `postgres_configuration_secret` of type `unmanaged`). **Not covered by the upgrade test.** With a managed database the old data stays in the old volume until you delete it. With an external database, belfry-operator migrates the database you already have, in place. The migration cannot be reversed, and an AWX {{ awx.version }} pod cannot use a half-migrated database. The snapshot is your only way back.
+
+There is a second reason to stop AWX first: the operator replaces the web and task pods before it runs the migration Job, and it does not scale the old pods down for an external database. Old pods that still run keep writing to the database while the migration changes it.
+
+Do this after the [backup](#2-take-a-backup) has finished, and before you change anything else.
+
+1. Stop the old operator, so that it does not start the pods again, and then AWX itself. Wait until no job runs; running jobs are killed.
+
+    ```bash
+    kubectl -n awx scale deployment/awx-operator-controller-manager --replicas=0
+    kubectl -n awx scale deployment/awx-web deployment/awx-task --replicas=0
+    kubectl -n awx get pods
+    ```
+
+    Check that no `awx-web` and `awx-task` pods are left. If you installed with Helm, Helm does not undo this until your next `helm upgrade`.
+
+2. Take a snapshot of the database now, with your database provider, or with `pg_dump`. Use the same host and database as in the secret named in `postgres_configuration_secret`:
+
+    ```bash
+    pg_dump -Fc -h DBHOST -U DBUSER -d DBNAME -f awx-before-belfry.dump
+    ```
+
+    Keep the snapshot together with a copy of the secret key secret and of your `AWX` resource. A database snapshot without the secret key cannot be used. These files contain secrets, so store them like passwords:
+
+    ```bash
+    kubectl -n awx get secret awx-secret-key -o yaml > awx-secret-key.yaml
+    kubectl -n awx get awx awx -o yaml > awx-before-belfry.yaml
+    ```
+
+3. Go on with step 3. The new operator starts AWX again.
+
+If you cannot stop AWX, or want to keep it running, do not migrate in place: Belfry on a copy of the database is not covered by this guide yet.
 
 ## 3. Check your `AWX` resource
 
@@ -133,7 +176,7 @@ If you manage the resource with Helm or GitOps, change it there instead.
 ## 4. Switch the operator
 
 !!! warning "All instances in the namespace are upgraded"
-    The operator manages every `AWX` resource in its namespace, so switching it upgrades all of them to Belfry at once. To keep an AWX instance on {{ awx.version }} while you try Belfry, move it to another namespace or cluster first, or try Belfry on a copy: [restore your backup](#rolling-back) into another namespace or cluster that runs belfry-operator.
+    The operator manages every `AWX` resource in its namespace, so switching it upgrades all of them to Belfry at once. To keep an AWX instance on {{ awx.version }} while you try Belfry, move it to another namespace or cluster first, or, with a managed database, try Belfry on a copy: [restore your backup](#rolling-back) into another namespace or cluster that runs belfry-operator. **Do not do this with an external database**: the restore writes into your real database.
 
 Install belfry-operator **over** awx-operator, in the same namespace. It uses the same deployment name (`awx-operator-controller-manager`), CRDs and RBAC names, so the old operator is replaced, not run next to it. Your `AWX`, `AWXBackup` and `AWXRestore` resources stay.
 
@@ -178,7 +221,18 @@ Install belfry-operator **over** awx-operator, in the same namespace. It uses th
 
 === "Helm"
 
-    Tested in CI: the helm-charts repository installs awx-operator-helm 2.19.1 and runs exactly these steps. If you installed awx-operator with the [awx-operator-helm](https://github.com/ansible-community/awx-operator-helm) chart, switch the same release to the Belfry chart. The chart uses the same values (`AWX.enabled`, `AWX.name`, `AWX.spec`, ...), so keep your values file, after [checking it](#3-check-your-awx-resource) for pinned images.
+    **Not covered by the upgrade test.** The helm-charts repository tests only a small part: it installs awx-operator-helm 2.19.1 without an `AWX` resource (`AWX.enabled` is false) and checks that the operator deployment is updated. It does not test an instance, its database or its secrets. If you installed awx-operator with the [awx-operator-helm](https://github.com/ansible-community/awx-operator-helm) chart, switch the same release to the Belfry chart. The chart uses the same values (`AWX.enabled`, `AWX.name`, `AWX.spec`, ...), so keep your values file, after [checking it](#3-check-your-awx-resource) for pinned images.
+
+    **Never run `helm uninstall` to switch.** Switch the same release with `helm upgrade`, as below. Before you start, save what Helm knows and check what it owns:
+
+    ```bash
+    helm list -n awx
+    helm get values my-awx-operator -n awx -o yaml > values-before.yaml
+    helm get manifest my-awx-operator -n awx > manifest-before.yaml
+    grep -nE '^kind: (AWX|Secret)' manifest-before.yaml
+    ```
+
+    The first command shows the chart name and version. `kind: AWX` in the manifest means that Helm owns your `AWX` resource: it deletes it when a release no longer renders it, that is on `helm uninstall`, and on `helm upgrade` with values that do not contain `AWX.enabled: true`. `kind: Secret` shows the secrets that Helm owns (secret key, admin password, database configuration, TLS): Helm deletes these too. Keep `values-before.yaml` safe, and use it (changed as in [step 3](#3-check-your-awx-resource)) as `myvalues.yaml` below. Never upgrade with `--reuse-values` or without `-f`.
 
     Helm does not update CRDs, so apply the Belfry CRDs first:
 
@@ -197,7 +251,7 @@ Install belfry-operator **over** awx-operator, in the same namespace. It uses th
     kubectl -n awx rollout status deployment/awx-operator-controller-manager --timeout=10m
     ```
 
-    Use your release name instead of `my-awx-operator` (`helm list -n awx`). If your values file sets `AWX.enabled: true`, Helm keeps managing the same `AWX` resource. Check that it is there with the same name before you continue: if your values file were missing, Helm would delete the resource, and with it your instance.
+    Use your release name instead of `my-awx-operator` (`helm list -n awx`). If your values file sets `AWX.enabled: true`, Helm keeps managing the same `AWX` resource. Applying the Belfry CRDs affects the whole cluster: the fields `ldap_cacert_secret` and `ldap_password_secret` no longer exist in the `AWX` resource and are removed from every `AWX` resource in the cluster, also from an AWX you keep on another namespace. Remove them from your values too. After the upgrade, check that it is still there with the same name (`kubectl -n awx get awx`) and that `helm get manifest my-awx-operator -n awx` still contains `kind: AWX`.
 
 The new operator image deploys `ghcr.io/belfry-project/belfry:{{ release.version }}` by default. Check that the right operator runs:
 
@@ -213,7 +267,7 @@ It should show one container, `awx-manager: ghcr.io/belfry-project/belfry-operat
 The operator reconciles your `AWX` resource within a minute. What happens:
 
 1. The web and task deployments get the Belfry image `ghcr.io/belfry-project/belfry:{{ release.version }}`, the Redis 8 sidecar (`docker.io/redis:8.x`, instead of Redis 7) and init containers from `belfry-ee`. Redis only holds transient data (the websocket and dispatcher queues), so nothing needs to be migrated there.
-2. The operator moves the managed database from PostgreSQL 15 to [PostgreSQL 18](upgrade.md#postgresql-18): with the web and task deployments scaled down, it copies the data with `pg_dump` and `pg_restore` into the new StatefulSet `awx-postgres-18`, on a **second PVC of the same size** (`postgres-18-awx-postgres-18-0`), and removes the PostgreSQL 15 StatefulSet. The old PVC `postgres-15-awx-postgres-15-0` is kept; delete it once Belfry works. External databases are not touched.
+2. **Managed database only:** the operator moves the managed database from PostgreSQL 15 to [PostgreSQL 18](upgrade.md#postgresql-18): with the web and task deployments scaled down, it copies the data with `pg_dump` and `pg_restore` into the new StatefulSet `awx-postgres-18`, on a **second PVC of the same size** (`postgres-18-awx-postgres-18-0`), and removes the PostgreSQL 15 StatefulSet. The old PVC `postgres-15-awx-postgres-15-0` is kept; delete it once Belfry works. External databases are not touched.
 3. A Job `awx-migration-<hash>` runs the database migrations from AWX {{ awx.version }} to Belfry on the PostgreSQL 18 database.
 4. The task pod registers the managed execution environments: `AWX EE (latest)` now points to `{{ release.latest_ee_image }}`, the EE of this release, `AWX EE ({{ release.version }})` (the same image) is added, and the Control Plane Execution Environment uses `belfry-ee:{{ release.version }}`. See [step 7](#7-update-execution-environments-and-playbooks) for `AWX EE ({{ awx.version }})`.
 5. The `AWX` resource status gets the new `version`, `upgradedFrom: {{ awx.version }}` and `upgradedPostgresVersion: 18`.
@@ -286,7 +340,7 @@ Then delete the old execution environment if nothing uses it.
 
 ## Rolling back
 
-**Not covered by the upgrade test.** A rollback restores the backup from [step 2](#2-take-a-backup) with awx-operator {{ awx.operator_version }}. Everything done in Belfry after the switch is lost. The database cannot be migrated back, so you cannot just reinstall the old operator over the upgraded instance.
+**Not covered by the upgrade test.** The steps below work **only for a managed database**. For an external database, go to [External database](#rolling-back-external). A rollback restores the backup from [step 2](#2-take-a-backup) with awx-operator {{ awx.operator_version }}. Everything done in Belfry after the switch is lost. The database cannot be migrated back, so you cannot just reinstall the old operator over the upgraded instance.
 
 1. Delete the Belfry instance, its secrets and its database volume. The operator keeps the secrets when the resource is deleted, and the restore must recreate them from the backup. **Do not delete the namespace**: the backup PVC is in it.
 
@@ -324,8 +378,18 @@ Then delete the old execution environment if nothing uses it.
 
 The restored `AWX` resource gets the spec from the backup, so it runs AWX {{ awx.version }} again.
 
+### Rolling back with an external database { #rolling-back-external }
+
+**Not covered by the upgrade test.** Deleting the `AWX` resource does not touch an external database, so it still has the Belfry schema, which AWX {{ awx.version }} cannot use. Going back means putting back the snapshot that you took [before the switch](#external-database).
+
+1. Stop Belfry: scale the operator deployment and the web and task deployments to 0, as in the [snapshot step](#external-database).
+2. Restore the snapshot into an **empty new database** (a new database on the same server, or a new server from your provider's snapshot) and point the `host` or `database` of your database configuration secret to it. Keep the migrated database until you are sure you do not need it.
+3. Reinstall awx-operator {{ awx.operator_version }} as in step 2 of the managed rollback above, and apply your saved `awx-before-belfry.yaml` (without the `status` and the generated metadata) so that it starts AWX {{ awx.version }} again with the old database secret.
+
+Do not restore the `AWXBackup` over the migrated database with an `AWXRestore` unless you know what you do: it runs `pg_restore --clean` into the database named in the backup, which fails on the Belfry schema, unless the restore has `force_drop_db: true`, which drops and recreates that database.
+
 !!! note "Restoring the AWX backup with belfry-operator"
-    You can also restore the AWX {{ awx.version }} backup with **belfry-operator**: the restored instance then runs Belfry, and the operator migrates the restored database with a migration Job. This is how to start over if the in-place switch failed halfway, or how to migrate into a new instance (or another cluster) while the AWX instance keeps running. The restored instance gets the admin password of the AWX instance; read it from the secret named in `status.adminPasswordSecret` of the new `AWX` resource. The upgrade test covers this path.
+    You can also restore the AWX {{ awx.version }} backup with **belfry-operator**: the restored instance then runs Belfry, and the operator migrates the restored database with a migration Job. This is how to start over if the in-place switch failed halfway, or how to migrate into a new instance (or another cluster) while the AWX instance keeps running. **With an external database, do not do this**: the restore uses the database host stored in the backup and runs `pg_restore --clean` there, also from another namespace or cluster, so it overwrites your real database. The restored instance gets the admin password of the AWX instance; read it from the secret named in `status.adminPasswordSecret` of the new `AWX` resource. The upgrade test covers this path.
 
 ## What the upgrade test covers
 
@@ -344,4 +408,4 @@ A second variant of the test first upgrades to belfry-operator 1.0.0 (PostgreSQL
 
 [Latest runs](https://github.com/belfry-project/belfry-operator/actions/workflows/upgrade-test.yml).
 
-**Not covered:** the Helm and release-manifest ways of switching, AWX versions before {{ awx.version }}, rolling back with awx-operator, external (unmanaged) PostgreSQL, OpenShift, ingress and routes, LDAP/SAML/OIDC, execution and hop nodes, mesh ingress, custom EEs, multiple instances per namespace, and large databases (the migration of a large job event table takes longer). Please [report](https://github.com/belfry-project/belfry-operator/issues) how your migration went, especially for these.
+**Not covered:** the Helm and release-manifest ways of switching, an external database (also the version of PostgreSQL it needs), AWX versions before {{ awx.version }}, rolling back with awx-operator, OpenShift, ingress and routes, LDAP/SAML/OIDC, execution and hop nodes, mesh ingress, custom EEs, multiple instances per namespace, and large databases (the migration of a large job event table takes longer). Please [report](https://github.com/belfry-project/belfry-operator/issues) how your migration went, especially for these.
