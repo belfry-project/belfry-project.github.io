@@ -34,7 +34,7 @@ The latest Belfry release receives security fixes. See [Releases and support](re
 
 These are the same as for AWX:
 
-- Change the generated admin password, or set your own with `admin_password_secret`, and use an identity provider for users.
+- Change the generated admin password, or set your own with `admin_password_secret`. Belfry 1.x has no external login (see the [FAQ](faq.md#can-i-log-in-with-ldap-saml-or-oidc)), so every user needs a local account with a strong password.
 - Expose Belfry only over TLS (see [Installing](install.md#4-expose-the-service)), and set `csrf_cookie_secure` and `session_cookie_secure` in the `AWX` resource.
 - Keep the `<name>-secret-key` secret and your backups safe: with them, anyone can decrypt every credential.
 - Run jobs in container groups or on execution nodes with only the network access they need.

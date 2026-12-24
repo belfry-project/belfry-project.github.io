@@ -30,11 +30,11 @@ Like AWX, Belfry is only supported on Kubernetes, with the operator. The `docker
 
 ## Can I run Belfry and AWX in the same cluster?
 
-In different namespaces, yes. Both operators manage the same resource kinds, so do not run both in the same namespace. The CRDs are cluster-wide and shared: belfry-operator's CRDs add fields and a few validations to those of awx-operator {{ awx.operator_version }}, so AWX keeps working with them (one validation: `image` and `image_version` must be set together, or neither).
+In different namespaces, yes. Both operators manage the same resource kinds, so do not run both in the same namespace. The CRDs are cluster-wide and shared: belfry-operator's CRDs add fields and validations to those of awx-operator {{ awx.operator_version }}, so AWX keeps working with them. The validations say that `image` and `image_version`, `redis_image` and `redis_image_version`, `postgres_image` and `postgres_image_version`, and `metrics_utility_image` and `metrics_utility_image_version` must each be set together, or not at all.
 
 ## Why AlmaLinux 10 and not CentOS? { #why-almalinux }
 
-Since 1.1.0, the Belfry application image, belfry-ee and the operator's init-projects container are built on [AlmaLinux 10](https://almalinux.org/), and Belfry runs on Python 3.14. Belfry 1.0.0 used CentOS Stream 9 for the application and the init-projects container, CentOS Stream 10 for belfry-ee, and Python 3.12; AWX uses CentOS Stream 9.
+Since 1.1.0, the Belfry application image, belfry-ee and the operator's init-projects container are built on [AlmaLinux 10](https://almalinux.org/), and Belfry runs on Python 3.14. The operator image itself is built on Red Hat UBI 9, through the rebuilt `ansible-operator` base image. Belfry 1.0.0 used CentOS Stream 9 for the application and the init-projects container, CentOS Stream 10 for belfry-ee, and Python 3.12; AWX uses CentOS Stream 9.
 
 - **Stable instead of rolling.** CentOS Stream is the preview of the next RHEL minor release: packages land there before RHEL has released them, and there are no point releases to pin or test against. AlmaLinux 10 is a free rebuild of RHEL 10, with point releases and security errata.
 - **Longer support.** AlmaLinux 10 is supported until May 2035. CentOS Stream 9, which AWX uses, ends in May 2027, and CentOS Stream 10 around May 2030.
