@@ -10,6 +10,12 @@ It answers five questions:
 4. What do we have to **do**? ([section 7](#7-what-you-have-to-do))
 5. Why were some things **rebuilt**? ([section 2](#2-why-belfry-exists-and-why-login-and-tokens-were-rebuilt))
 
+!!! abstract "For the decision maker"
+    - **What it brings:** current, supported software, two years of fixes, signed and scanned images, new API and UI features. Your playbooks, API paths and `AWX` resource stay the same.
+    - **Main risks:** a newer ansible-core ({{ release.ansible_core }}) can change playbook behaviour, the managed database is copied to PostgreSQL 18 with downtime, and some login methods are missing.
+    - **When to move:** use 1.3.3 or newer. If you need single sign-on (OIDC, Okta, Entra ID, SAML) or API tokens, wait for 1.4.0. If you need LDAP, RADIUS or TACACS+, do not move yet.
+    - **How to go back:** for production, move side by side on a copy of the database and leave the old AWX untouched. Going back is then switching back to it.
+
 !!! info "Version status"
     The latest release is **{{ release.version }}**. Every item on this page has a status label:
 
@@ -17,14 +23,14 @@ It answers five questions:
     - **Coming in X**: finished or nearly finished, not released yet.
     - **Not planned yet**: we have no date and make no promise.
 
-    The labels are set in one place in the site configuration, so they are easy to update when a release ships. Version 1.3.3 (credential types, password rules, auditor role) follows 1.3.2 within hours. Version 1.4.0 brings the login methods, API tokens and login screens.
+    The labels are set in one place in the site configuration, so they are easy to update when a release ships. Version 1.3.3 brings back credential types, password rules and the auditor role. Version 1.4.0 brings the login methods, API tokens and login screens.
 
     Words in *italics* are explained the first time they appear.
 
 ## 1. In short
 
 - **Same interfaces.** The API paths, the `awx.awx` collection, the `awx` command line tool and the `AWX` resource in Kubernetes stay the same. Most playbooks and scripts keep working.
-- **In-place upgrade.** You replace awx-operator with belfry-operator on the same `AWX` resource. The upgrade is tested every week against AWX {{ awx.version }}. Your data stays.
+- **Two ways to move.** In place: you replace awx-operator with belfry-operator on the same `AWX` resource. Side by side: you start Belfry on a copy of the database and leave AWX untouched. **For production we recommend side by side**, because the old AWX stays as your way back. Both are tested against AWX {{ awx.version }}, and your data stays. In a test with a small database it took about 10 minutes from stopping AWX to a working Belfry, and 5 minutes to go back. Larger databases take longer.
 - **Current software.** AlmaLinux 10, Python 3.14, Django 5.2, PostgreSQL 18, ansible-core {{ release.ansible_core }} in the execution environment. AWX {{ awx.version }} runs on versions that have reached end of life.
 - **Two years of fixes.** Belfry includes the changes made to AWX's development branch after July 2024, which were never released.
 - **New features.** Run a playbook directly from a project, search hosts by facts, a host overview, an API explorer.
@@ -85,11 +91,11 @@ Single sign-on and tokens are the doors to your automation. We made the rules st
 | **Linking is opt-in.** | An administrator can allow linking for one login method, for sites that migrate. Even then it links only an active user who has no password, is not a superuser or system auditor, has no other login link, and matches exactly one name or e-mail. | Migrated users who used single sign-on in AWX have no usable password, so they can be linked safely. Nobody else can. |
 | **Tenant restriction (Entra ID).** | A login method is for one tenant. Belfry checks the tenant in the issuer and in the token, and uses the stable `oid` identifier of the user. | Without it, a user from any Microsoft tenant could sign in. |
 | **Groups that are too many (Entra ID).** | If Entra ID does not send the group list because it is too long, the login is refused with a clear message. | Treating it as "no groups" would silently remove the user's roles. |
-| **Signed SAML, always.** | Belfry refuses a SAML response without a valid signature. There is no setting to turn this off. Old, weak signature algorithms are refused. Replayed responses are refused. Login started by the identity provider is off by default. | An unsigned response can be forged by anyone. |
+| **Signed SAML, always.** | Belfry refuses a SAML response without a valid signature. There is no setting to turn this off. Old, weak signature algorithms are refused. Replayed responses are refused. Login started by the identity provider (IdP-initiated) is not supported; users start the login in Belfry. | An unsigned response can be forged by anyone. |
 | **Tokens are stored only as a fingerprint.** | Belfry keeps a SHA-256 hash of each token, not the token. The token is shown once, when you create it. | A copy of the database does not give out working tokens. |
 | **Tokens expire after one year by default.** | The setting is `API_TOKEN_EXPIRE_SECONDS` and you can change it. Tokens carried over from AWX keep their own expiry. | A token that nobody remembers should stop working one day. |
 | **Scopes are enforced.** | A `read` token can only read: any request that could change something is refused. | As in AWX {{ awx.version }}, but now checked for every endpoint. |
-| **No tokens for single sign-on users by default.** | The setting `ALLOW_OAUTH2_FOR_EXTERNAL_USERS` is off. Use a local service account with a token for automation. | A token keeps working after the person is disabled at the provider. As in AWX, the setting is now visible. |
+| **No tokens for single sign-on users by default.** | The setting `ALLOW_OAUTH2_FOR_EXTERNAL_USERS` is off. This is checked every time a token is used. So the token of a user who **later** starts to log in through single sign-on is refused too, unless you turn the setting on. Use a local service account with a token for automation. | A token keeps working after the person is disabled at the provider. As in AWX, the setting is now visible. |
 | **Only administrators manage login methods.** | The login method endpoints are for superusers only. Secrets are never returned by the API. | The shared library lets any signed-in user read them. |
 
 ### 3.3 What happens to old settings and tokens when you migrate
@@ -129,7 +135,7 @@ Users who logged in with LDAP, RADIUS, TACACS+ or SAML in AWX have no usable pas
 | What | AWX {{ awx.version }} | Belfry |
 |---|---|---|
 | Signed build provenance and an SBOM (software bill of materials) for every image | No | Yes, {{ status.now_100 }}. See [verifying images](verify-images.md). |
-| Vulnerability scans | Not published | Every release lists its scan result. The images are rescanned every day, rebuilt every week, and a build fails when it gets new vulnerabilities. |
+| Vulnerability scans | Not published | Every release lists its scan result. The comparison page scans the AWX and Belfry images every day. Every week the released images are scanned, and a tracking issue is opened when a critical or high vulnerability has a fix. The `:main` images are rebuilt every week to pick up operating system fixes. Released images are rebuilt only by a new release. A build fails when the image gets new vulnerabilities. |
 | Known vulnerabilities in the main image at release 1.0.0 | 110, of which 6 critical | 0 critical, 0 high |
 
 ### 4.3 Supported software
@@ -170,7 +176,8 @@ Most of these items show up only in some setups. Read the table and mark the row
 | **Names must be unique.** AWX {{ awx.version }} allowed two job templates, projects or workflow job templates with the same name in one organization. Belfry does not. The migration keeps the oldest and renames the others `name_dup1`, `name_dup2`, and so on. | Medium | Find duplicates before you migrate (the migration guide has a query). Fix them by hand if the names matter to scripts. |
 | **Nested teams are flattened once.** AWX allowed a team inside another team. Belfry has no teams of teams. The migration gives the members of the inner team direct membership of the outer team, **one time**. Later changes to the inner team do not follow. | Medium | List teams that contain teams. Check the memberships afterwards. |
 | **Organization administrators are visible to members.** Members of an organization can see its other users and its administrators. | Low | Tell your teams if this matters. |
-| **Roles use role definitions** in the UI. The endpoints `roles/<id>/children/` and `roles/<id>/parents/` are removed. The System Auditor role of AWX becomes a *Platform Auditor* definition ({{ status.auditor }}). | Medium | If you script role changes, test them. |
+| **System auditors lost their role** in 1.0.0 to 1.3.2. Belfry stores the auditor role in a new way (*Platform Auditor*). The migration did not convert the AWX {{ awx.version }} System Auditor role, so after migrating, system auditors could not see everything. Release 1.3.3 fixes this, also for installations that **already migrated**. Status: {{ status.auditor }}. | **High** for sites with auditors | Use 1.3.3 or newer. Afterwards check who is an auditor. |
+| **Roles use role definitions** in the UI. The endpoints `roles/<id>/children/` and `roles/<id>/parents/` are removed. | Medium | If you script role changes, test them. |
 | **Password rules** (`LOCAL_PASSWORD_MIN_*`) are not active in 1.0.0 to 1.3.2. | Medium | Use 1.3.3 or newer. Status: {{ status.pwrules }}. |
 | **Most cloud credential types and external secret lookups do not work** in 1.0.0 to 1.3.2 (AWS, Azure, Google, VMware, OpenStack, vault and key manager lookups and others). | High | Use 1.3.3 or newer. Status: {{ status.credtypes }}. |
 
@@ -220,7 +227,7 @@ We prefer to say this plainly. "Not planned yet" means: no date and no promise.
 | **LDAP, RADIUS and TACACS+ login** | Blocker for users of these | {{ status.ldap }}. A way to import the old settings: {{ status.import_settings }}. If you use LDAP, think about moving to OIDC or SAML at your identity provider. |
 | **GitHub login** and **Google login** | Blocker for users of these | GitHub: {{ status.github }}. Google: {{ status.google }}. |
 | **OAuth applications** | Blocker if other programs use your Belfry as a login provider | {{ status.oauth_apps }}. The data is kept at migration ({{ status.keep_old_data }}). |
-| **`awx.awx.token` module** | Medium | {{ status.token_module }}. Use basic authentication or a token made by an administrator. |
+| **`awx.awx.token` module** | Medium | {{ status.token_module }}. For service accounts, an administrator with shell access creates the token with `awx-manage create_oauth2_token --user <name>`. Or use basic authentication. |
 | **Terraform state inventory source** | Medium for users of it | It needs the `cloud.terraform` collection and a `terraform` program, which are in **neither** AWX {{ awx.version }} nor Belfry. {{ status.terraform }}. Build your own execution environment. |
 | **Other collections**, such as `community.general`, are not in the default execution environment. | Low | As in AWX. Use your own execution environment. |
 | **Red Hat subscription and analytics features** (subscription modules, the analytics report) | Low | Not applicable to Belfry. |
