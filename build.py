@@ -44,6 +44,7 @@ SYSTEM_PYTHON = {'9': '3.9', '10': '3.12'}
 BASE_IMAGES = [
     (r'quay\.io/centos/centos:stream(\d+)', 'CentOS Stream', 'centos-stream'),
     (r'quay\.io/almalinuxorg/almalinux:(\d+)', 'AlmaLinux', 'almalinux'),
+    (r'quay\.io/almalinuxorg/(\d+)-minimal', 'AlmaLinux', 'almalinux'),
 ]
 
 TODAY = datetime.datetime.now(datetime.UTC).date()
