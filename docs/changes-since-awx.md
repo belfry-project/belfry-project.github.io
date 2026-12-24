@@ -228,6 +228,14 @@ Belfry runs like AWX on several nodes, and we tested it on three nodes (Belfry 1
 | **After a long database outage, jobs could stay "running"** for up to an hour in Belfry 1.0.0 to 1.3.3, and could not be canceled. AWX {{ awx.version }} has part of this problem too. Fixed: {{ status.stuck_jobs }}. Jobs now finish with their real result, or end as `error` when their result cannot be recovered. They never become `successful` by mistake. | On older versions, restart the task pod that controls the job. The reaper then marks the job as failed. |
 
 
+### 5.7 Outgoing connections and certificates
+
+| What changes | Effect | What to do |
+|---|---|---|
+| **Notifications to internal addresses are refused** (Belfry 1.0.0 and newer). Webhook, Mattermost, Rocket.Chat and Grafana notifications are not sent to a host that resolves to a private, loopback or reserved address, or that does not resolve. Link-local addresses (169.254.0.0/16, fe80::/10) are always refused. AWX {{ awx.version }} sent to any address. The other notification types, the status callbacks of webhook templates, external secret lookups and AWS SNS are not checked. | **High** if you notify internal services | Before you switch, list the destinations, and right after it set the setting `NOTIFICATION_IP_ALLOW_LIST` (Settings, System, Notification Connections Allowed List). Send a test notification. See [Migrating](migrate.md#before-switch). |
+| **Mattermost, Rocket.Chat and Grafana notifications do not follow redirects.** A webhook still follows 301 and 307, and checks each target against the list. | Low | If a destination answers with a redirect, use its final address. |
+| **Company certificate authorities are checked strictly.** Python 3.13 and newer refuse a CA certificate without the `keyUsage` extension, or without a subject key identifier. AWX {{ awx.version }} accepted them. | **Medium to high** if you use an internal CA | Check the CA with `openssl x509 -in ca.crt -noout -ext keyUsage,basicConstraints,subjectKeyIdentifier`, and issue it again if needed. See [Migrating](migrate.md#before-switch). The exact scope is still being tested. |
+
 ## 6. What is missing
 
 We prefer to say this plainly. "Not planned yet" means: no date and no promise.
