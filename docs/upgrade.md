@@ -74,7 +74,7 @@ What you need to do:
     ```
 
 - If your `AWX` resource sets `postgres_image` or `postgres_image_version`, remove them (or point them to a PostgreSQL 18 image) before upgrading. Otherwise the operator migrates into your PostgreSQL 15 image.
-- **External databases** (a `postgres_configuration_secret` of type `unmanaged`) are not touched. Upgrade them when it suits you; Belfry needs PostgreSQL 12 or newer, and is tested with PostgreSQL 18.
+- **External databases** (a `postgres_configuration_secret` of type `unmanaged`) are not touched. Upgrade them when it suits you; Belfry needs PostgreSQL 14 or newer (Django 5.2 requires it), and is tested with PostgreSQL 18.
 
 Check the result:
 
