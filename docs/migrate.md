@@ -251,7 +251,7 @@ Install belfry-operator **over** awx-operator, in the same namespace. It uses th
     kubectl -n awx rollout status deployment/awx-operator-controller-manager --timeout=10m
     ```
 
-    Use your release name instead of `my-awx-operator` (`helm list -n awx`). If your values file sets `AWX.enabled: true`, Helm keeps managing the same `AWX` resource. Applying the Belfry CRDs affects the whole cluster: the fields `ldap_cacert_secret` and `ldap_password_secret` no longer exist in the `AWX` resource and are removed from every `AWX` resource in the cluster, also from an AWX you keep on another namespace. Remove them from your values too. After the upgrade, check that it is still there with the same name (`kubectl -n awx get awx`) and that `helm get manifest my-awx-operator -n awx` still contains `kind: AWX`.
+    Use your release name instead of `my-awx-operator` (`helm list -n awx`). If your values file sets `AWX.enabled: true`, Helm keeps managing the same `AWX` resource. The CRDs are cluster-wide: applying the Belfry CRDs changes them for every `AWX` resource in the cluster, also for one you keep in another namespace. The Belfry CRDs only add fields, and they check that `image` and `image_version` are set together or not at all. After the upgrade, check that it is still there with the same name (`kubectl -n awx get awx`) and that `helm get manifest my-awx-operator -n awx` still contains `kind: AWX`.
 
 The new operator image deploys `ghcr.io/belfry-project/belfry:{{ release.version }}` by default. Check that the right operator runs:
 
