@@ -4,6 +4,11 @@ This guide moves an existing AWX installation on Kubernetes to Belfry **in place
 
 It takes about as long as an AWX upgrade: the web and task pods are replaced and the database is migrated, so plan a short maintenance window. Running jobs are interrupted.
 
+!!! warning "Login through LDAP, SAML, OIDC or other single sign-on does not work in Belfry"
+    Belfry 1.x supports only **local username and password** login. LDAP, SAML, OIDC and social login (GitHub, Google, Azure AD), RADIUS and TACACS+ were removed from AWX's development branch after AWX {{ awx.version }}, so Belfry does not have them. After the migration, people who log in this way **cannot log in** until an administrator gives them a local password. Support through django-ansible-base authenticators is planned. See [step 1](#login-methods).
+
+    OAuth2 tokens (personal access tokens and applications) are removed too: the migration deletes them. Scripts and integrations that use a token must use HTTP Basic authentication with a local user instead.
+
 !!! success "Tested every week"
     The steps below follow the automated [upgrade test](#what-the-upgrade-test-covers), which installs AWX {{ awx.version }} with awx-operator {{ awx.operator_version }}, creates data, switches to belfry-operator and checks the result. Steps the test does not cover are marked **Not covered by the upgrade test**.
 
@@ -33,6 +38,22 @@ The first command should print `quay.io/ansible/awx-operator:{{ awx.operator_ver
 
 !!! warning "Older AWX versions"
     Upgrade to AWX {{ awx.version }} with awx-operator {{ awx.operator_version }} first, following the [awx-operator upgrade notes](https://belfry-project.github.io/docs/operator/upgrade/upgrading.html), and check that it works. Then migrate to Belfry. Going directly from older versions is **not covered by the upgrade test**. The database migrations themselves run from any AWX version that awx-operator {{ awx.operator_version }} could upgrade, but older operators had other resource layouts (for example PostgreSQL 13 before awx-operator 2.0, which the operator migrates to PostgreSQL 15).
+
+<a id="login-methods"></a>**Login methods.**
+
+Before you migrate, check how your users log in. In AWX {{ awx.version }}, open Settings, then Authentication (or `GET /api/v2/settings/authentication/`). If LDAP, SAML, OIDC, GitHub, Google, Azure AD, RADIUS or TACACS+ is configured, you are affected. Also check which API clients use OAuth2 tokens.
+
+- Make sure at least one **local superuser with a known password** exists. The `admin` user of the `AWX` resource is local, and its password stays in the `awx-admin-password` secret, so it keeps working. Check that you can log in with it before you migrate.
+- Users that were created by LDAP, SAML, OIDC or another external login stay as user records in the database, with their teams, roles and job history. AWX sets an unusable password for users created through RADIUS, TACACS+ and SAML (we checked this in the AWX {{ awx.version }} source), so they cannot log in with a password. An administrator must set one for each user who needs access, with a command in the task pod, or as a superuser in the web UI or API:
+
+    ```bash
+    kubectl -n awx exec -ti deployment/awx-task -c awx-task -- \
+      awx-manage update_password --username alice --password 'a-new-password'
+    ```
+
+    To create a new local superuser: `awx-manage createsuperuser`. We did not check how LDAP and social login users are stored, so assume the same.
+- Belfry does not use the external login settings. They are not removed, but nothing reads them.
+- **If your organization depends on LDAP or single sign-on, wait** until Belfry supports it. Your AWX installation keeps working.
 
 **Namespace and names.** These commands use the namespace `awx` and an `AWX` resource named `awx`, as in the awx-operator documentation. Replace them with yours. List them with:
 
@@ -229,7 +250,7 @@ Then log in with the same admin password as before (`awx-admin-password` is unch
 - [ ] a job runs, can use a credential created before the upgrade (the secret key is unchanged, so encrypted fields can still be decrypted), and updates the facts;
 - [ ] the job ran in `ghcr.io/belfry-project/belfry-ee` (shown in the job details).
 
-Check what is beyond the test too: your schedules, notifications, authentication (LDAP, SAML, OIDC), container groups and the instances of your execution nodes or hop nodes.
+Check what is beyond the test too: your schedules, notifications, that the local users and the admin user can log in (external login is not supported, see [step 1](#login-methods)), container groups and the instances of your execution nodes or hop nodes.
 
 ## 7. Update execution environments and playbooks
 
