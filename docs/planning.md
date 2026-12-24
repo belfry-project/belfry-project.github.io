@@ -127,7 +127,7 @@ A cluster that cannot reach the internet needs every image below in a registry i
 | Redis | `docker.io/redis:8.10.3` | `redis_image` and `redis_image_version` |
 | PostgreSQL (database, backup and restore pods) | `quay.io/sclorg/postgresql-18-c10s:latest` | `postgres_image` and `postgres_image_version` |
 | Execution environment | `ghcr.io/belfry-project/belfry-ee:{{ release.version }}` | `ee_images` (the two registered EEs), `control_plane_ee_image` (the `ee` container of the task pod) and `init_container_image` with `init_container_image_version` (init containers) |
-| Init projects (only with `projects_persistence`) | `quay.io/almalinuxorg/almalinux:10-minimal` | `init_projects_container_image` |
+| Init projects (only with `projects_persistence`) | `quay.io/almalinuxorg/10-minimal:10` | `init_projects_container_image` |
 
 `image` and `image_version` must be set together, and so must the Redis and PostgreSQL pairs. Do not point `postgres_image` to another PostgreSQL than the default image mirrored: the operator relies on its layout, see [PostgreSQL 18](upgrade.md#postgresql-18).
 
@@ -139,7 +139,7 @@ for image in \
   ghcr.io/belfry-project/belfry-ee:{{ release.version }} \
   docker.io/redis:8.10.3 \
   quay.io/sclorg/postgresql-18-c10s:latest \
-  quay.io/almalinuxorg/almalinux:10-minimal; do
+  quay.io/almalinuxorg/10-minimal:10; do
   skopeo copy --all "docker://$image" "docker://$REGISTRY/${image##*/}"
 done
 ```
@@ -156,7 +156,7 @@ spec:
   postgres_image_version: latest
   init_container_image: registry.example.com/belfry/belfry-ee
   init_container_image_version: "{{ release.version }}"
-  init_projects_container_image: registry.example.com/belfry/almalinux:10-minimal
+  init_projects_container_image: registry.example.com/belfry/10-minimal:10
   control_plane_ee_image: registry.example.com/belfry/belfry-ee:{{ release.version }}
   ee_images:
     - name: AWX EE (latest)
