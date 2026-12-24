@@ -30,7 +30,7 @@ It answers five questions:
 ## 1. In short
 
 - **Same interfaces.** The API paths, the `awx.awx` collection, the `awx` command line tool and the `AWX` resource in Kubernetes stay the same. Most playbooks and scripts keep working.
-- **Two ways to move.** In place: you replace awx-operator with belfry-operator on the same `AWX` resource. Side by side: you start Belfry on a copy of the database and leave AWX untouched. **For production we recommend side by side**, because the old AWX stays as your way back. Both are tested against AWX {{ awx.version }}, and your data stays. In a test with a small database it took about 10 minutes from stopping AWX to a working Belfry, and 5 minutes to go back. Larger databases take longer.
+- **Two ways to move.** In place: you replace awx-operator with belfry-operator on the same `AWX` resource. Side by side: you start Belfry on a copy of the database and leave AWX untouched. **For production we recommend side by side**, because the old AWX stays as your way back. Both are tested against AWX {{ awx.version }}, and your data stays. Test results with a small database: on a test cluster, about 10 minutes from stopping AWX to a working Belfry, and 5 minutes to go back. On Azure Kubernetes Service 1.36 with Azure Database for PostgreSQL 15, copying the database took about 6 minutes and going back just over 2 minutes. Larger databases take longer.
 - **Current software.** AlmaLinux 10, Python 3.14, Django 5.2, PostgreSQL 18, ansible-core {{ release.ansible_core }} in the execution environment. AWX {{ awx.version }} runs on versions that have reached end of life.
 - **Two years of fixes.** Belfry includes the changes made to AWX's development branch after July 2024, which were never released.
 - **New features.** Run a playbook directly from a project, search hosts by facts, a host overview, an API explorer.
@@ -127,7 +127,7 @@ Users who logged in with LDAP, RADIUS, TACACS+ or SAML in AWX have no usable pas
 | **Host overview**: one call (`GET /api/v2/hosts/<id>/overview/`) and one tab in the UI with variables, groups, facts, last job per template and recent jobs. | {{ status.now_120 }} |
 | **API explorer** at `/api/v2/docs/` (Swagger UI) and `/api/v2/docs/redoc/`, served by your own instance. | {{ status.now_120 }} |
 | **Redesigned browsable API** at `/api/`, with dark mode and collapsible JSON. Responses are unchanged. | {{ status.now_120 }} |
-| **Deprecated endpoints and fields** are marked in the API schema. | Available since 1.3.1 |
+| **Deprecated endpoints and fields** are marked in the API schema. | {{ status.now_131 }} |
 | **Fact caching works with newer ansible-core** (2.19 and later), which kept AWX on old versions. | {{ status.now_100 }} |
 
 ### 4.2 Supply chain and security
@@ -216,6 +216,17 @@ Belfry's UI is not a port of the AWX {{ awx.version }} UI. It is the newer Patte
 | **CRDs are not upgraded by Helm.** As in AWX, they sit in `crds/`. | Medium | Apply the new CRDs by hand. |
 | **`ldap_*` fields** of the `AWX` resource write LDAP settings that Belfry cannot load. Pods may fail to start. | High if you use them | Remove them before migrating. |
 | **No OperatorHub (OLM) bundle** is published. | Low | Use kustomize or Helm. |
+
+### 5.6 High availability and long database outages
+
+Belfry runs like AWX on several nodes, and we tested it on three nodes (Belfry 1.3.2, k3s, two web and two task pods).
+
+| What we saw | What to do |
+|---|---|
+| **No downtime when a node fails, if the ingress runs on several nodes.** Clients that used the other nodes saw no failed request. Jobs that ran on the lost node ended as `error` or `failed` after 2 to 8 minutes. None stayed running. Single-node ingress (the k3s default is one Traefik pod) caused 6 minutes of downtime. | Run your ingress controller and cluster DNS with replicas on several nodes. Spread the web and task pods over nodes. |
+| **The built-in (managed) database is a single point of failure.** If its node is lost, the whole UI and API are down until the node returns. | For production use an external, highly available PostgreSQL (see [planning](planning.md)). Back up regularly. |
+| **Known problem:** after a long database outage, jobs can stay "running" for up to an hour. AWX {{ awx.version }} has part of this problem too. Status: {{ status.stuck_jobs }}. | Restart the task pod that controls the job. The reaper then marks the job as failed. |
+
 
 ## 6. What is missing
 
