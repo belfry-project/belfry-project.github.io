@@ -7,6 +7,8 @@ It takes about as long as an AWX upgrade: the web and task pods are replaced and
 !!! warning "Login through LDAP, SAML, OIDC or other single sign-on does not work in Belfry"
     Belfry 1.x supports only **local username and password** login. LDAP, SAML, OIDC and social login (GitHub, Google, Azure AD), RADIUS and TACACS+ were removed from AWX's development branch after AWX {{ awx.version }}, so Belfry does not have them. After the migration, people who log in this way **cannot log in** until an administrator gives them a local password. Support through django-ansible-base authenticators is planned. See [step 1](#login-methods).
 
+    **The migration also deletes your login settings for good.** It removes the LDAP, OIDC, RADIUS, SAML, social login (OAuth) and TACACS+ settings from the database, and the stored LDAP distinguished name of each user. It cannot be reversed. User records stay. Before you migrate, save the settings, because you will need them when external login returns. In AWX {{ awx.version }}, an administrator can read the values with `GET /api/v2/settings/all/`. Secrets (the LDAP bind password, client secrets, the SAML private key) are shown as `$encrypted$`, so get those from your own password store or the original configuration. Keep the AWX backup from [step 2](#2-take-a-backup): it holds the database and the secret key, and the guide already says to keep it. Do not delete the old PostgreSQL volume until you are sure you do not need it.
+
     OAuth2 tokens (personal access tokens and applications) are removed too: the migration deletes them. Scripts and integrations that use a token must use HTTP Basic authentication with a local user instead.
 
 !!! success "Tested every week"
