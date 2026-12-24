@@ -29,7 +29,7 @@ Deleting the `AWXBackup` resource keeps the backup data, unless you set `clean_b
 
 A backup directory has three files: `tower.db` (the database dump, in PostgreSQL's custom format), `secrets.yml` (the secrets) and `awx_object` (the `AWX` spec). An instance that works after a [restore into a new instance name](#restoring) is the only real proof that a backup is good: try that from time to time.
 
-For scheduled backups, create `AWXBackup` resources from a CronJob, or with your GitOps tool. All fields are in the [operator reference](https://belfry-project.github.io/docs/operator/), and in the CRD:
+For the choices around backups of an external database, see [Planning](planning.md#who-makes-the-backups). For scheduled backups, create `AWXBackup` resources from a CronJob, or with your GitOps tool. All fields are in the [operator reference](https://belfry-project.github.io/docs/operator/), and in the CRD:
 
 ```bash
 kubectl explain awxbackup.spec

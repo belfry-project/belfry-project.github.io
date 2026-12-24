@@ -78,4 +78,4 @@ To pull EEs from a private registry, create a **Container Registry** credential 
 skopeo copy --all docker://ghcr.io/belfry-project/belfry-ee:{{ release.version }} docker://registry.example.com/belfry/belfry-ee:{{ release.version }}
 ```
 
-and set `ee_images` and `control_plane_ee_image` in the `AWX` resource to the mirrored image.
+and set `ee_images`, `control_plane_ee_image` and `init_container_image` with `init_container_image_version` in the `AWX` resource to the mirrored image, see [the image list](planning.md#private-registry-and-disconnected-clusters).

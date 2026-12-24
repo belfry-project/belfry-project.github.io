@@ -1,0 +1,128 @@
+# Troubleshooting
+
+Start with what the cluster says. The commands use the namespace `awx` and an instance named `awx`; change them if yours differ.
+
+```bash
+kubectl -n awx get awx,pods,jobs,pvc
+kubectl -n awx get events --sort-by=.lastTimestamp
+kubectl -n awx get awx awx -o jsonpath='{.status.conditions}{"\n"}'
+```
+
+The conditions of the `AWX` resource say if the operator succeeded or failed, and why. The [operator reference](https://belfry-project.github.io/docs/operator/troubleshooting/debugging.html) has more on debugging the operator. The sections below are about what Belfry itself shows.
+
+## Where the logs are
+
+| What | Command |
+|---|---|
+| Operator (it shows every step of the installation) | `kubectl -n awx logs deployment/awx-operator-controller-manager -c awx-manager` |
+| Web: API, UI and WebSocket requests | `kubectl -n awx logs deployment/awx-web -c awx-web` |
+| Task: dispatcher, task manager, `wait-for-migrations` | `kubectl -n awx logs deployment/awx-task -c awx-task` |
+| Task pod, control plane execution environment and receptor | `kubectl -n awx logs deployment/awx-task -c awx-ee` |
+| Log forwarding (rsyslog) | `kubectl -n awx logs deployment/awx-web -c awx-rsyslog` and `... deployment/awx-task -c awx-rsyslog` |
+| Managed PostgreSQL | `kubectl -n awx logs awx-postgres-18-0` |
+| Migration | `kubectl -n awx logs job/<name of the job>`, see [The migration Job](#the-migration-job) |
+| A job | The output in the web UI, or `/api/v2/jobs/<id>/stdout/`. The pod of a running job has the label `ansible_job` and is gone when the job ends. |
+
+Add `--previous` to see a container that restarted, and `-f` to follow.
+
+## Pods do not start
+
+Look at `kubectl -n awx get pods`, then `kubectl -n awx describe pod <pod>` and read the events at the end.
+
+| You see | Likely cause | What to do |
+|---|---|---|
+| `Pending`, the PVC is `Pending` too | There is no default StorageClass, or none that can provide the volume | Create a StorageClass, or set `postgres_storage_class` and `projects_storage_class`. A `ReadWriteMany` volume for projects needs a class that supports it, see [Planning](planning.md#project-storage). |
+| `Pending`, `Insufficient cpu` or `Insufficient memory` | The requests of the pods do not fit on the nodes | Add capacity or lower the requests, see [Planning](planning.md#size). |
+| `ImagePullBackOff`, `ErrImagePull` | The node cannot pull the image: no access to the registry, wrong name, or a private registry | Read the image name in the event. For private or disconnected registries, see [Private registry and disconnected clusters](planning.md#private-registry-and-disconnected-clusters). |
+| `awx-postgres-18-0` is in `CrashLoopBackOff` and its log says `Permission denied` for `/var/lib/pgsql/data` | The volume is not writable for the PostgreSQL user (UID 26), as with some hostPath volumes and storage classes | Set `postgres_data_volume_init: true`, see [database configuration](https://belfry-project.github.io/docs/operator/user-guide/database-configuration.html). |
+| `awx-task` is `Running`, but the web or task pods never become useful | The task container waits for the database migrations | See below. |
+| No `awx-web` and `awx-task` deployments, right after `kubectl apply` | The operator needs some time to create them, about 20 seconds in tests | Wait. See [Create the `AWX` resource](install.md#2-create-the-awx-resource). |
+| The operator pod is not running | See the events of its deployment | `kubectl -n awx describe deployment awx-operator-controller-manager` |
+
+### The task container waits for migrations
+
+The task container starts with a script that retries without end until the database is reachable and has no pending migrations. Its log shows `[wait-for-migrations] Waiting for database migrations...`, then `Attempt 1`, `Attempt 2` and so on, with waits of up to 30 seconds. Two causes:
+
+- **The database cannot be reached.** Check the host, port, user and password in the secret `<name>-postgres-configuration` (see [Using an external database](planning.md#using-an-external-database)), the network and, for an external database, `sslmode`. The error is in the log of the migration Job.
+- **The migration has not run or failed.** See the next section.
+
+## The migration Job
+
+The operator starts the web and task pods, and when a web pod exists it runs the database migrations in a Job, `<name>-migration-<hash>`, with the application image (`awx-manage migrate --noinput`). A new Job is made for every image, so each upgrade has its own. The operator does not continue until the Job has succeeded.
+
+```bash
+kubectl -n awx get jobs
+kubectl -n awx logs job/<name of the migration job>
+kubectl -n awx describe job <name of the migration job>
+```
+
+- The operator waits for 15 minutes. After that, or when the Job failed, the reconciliation fails with `Migration Job <name> was not confirmed successful` in the operator log, and the `AWX` resource does not show the new version yet.
+- A Job that failed for good is deleted and created again by the next reconciliation, so fix the cause first (the log of the Job tells it) and wait for the operator. Do not delete a Job that is still running.
+- A Job that stays `Pending` is a pod problem: see [Pods do not start](#pods-do-not-start).
+- In an upgrade from an older Belfry or from AWX, the same Job migrates the data. Restore a [backup](backup-restore.md) if it cannot succeed.
+
+## "No task instances are READY and Enabled"
+
+Writes to the API fail with HTTP 500 and this error in the web log (`awx-web`):
+
+```
+ValueError: No task instances are READY and Enabled.
+```
+
+The web pod hands work to a task pod, and there is none that is ready and enabled. Two common situations:
+
+- **Right after an install or upgrade**, the web pod is up before the task pod has registered its instance. It goes away by itself after some seconds (22 seconds in one test run). Wait until `/api/v2/ping/` shows an instance with a capacity above 0, see [Create the `AWX` resource](install.md#2-create-the-awx-resource).
+- **It lasts.** Check that the task pod runs and is ready, and read its log (`awx-task`). List the instances:
+
+```bash
+kubectl -n awx exec deployment/awx-task -c awx-task -- awx-manage list_instances
+```
+
+An instance that is disabled (`enabled: false`) or unavailable has capacity 0 and is not used. `/api/v2/instances/` (with login) shows `enabled`, `node_state`, `capacity` and `errors` of every instance.
+
+## Jobs stay pending
+
+A pending job has not started yet. Check in this order:
+
+1. **Is there capacity?** Open `/api/v2/ping/` (no login needed). Every instance in `instances` needs a `capacity` above 0, and a recent `heartbeat`. Capacity 0 or an old heartbeat is the previous problem: [No task instances are READY](#no-task-instances-are-ready-and-enabled).
+2. **Is the pod of the job pending in the cluster?** Jobs run in pods with the label `ansible_job`, in the namespace of Belfry:
+
+    ```bash
+    kubectl -n awx get pods -l ansible_job
+    kubectl -n awx describe pod <pod of the job>
+    ```
+
+    The events say why: not enough CPU or memory (each job pod requests 250m and 100Mi), or the execution environment cannot be pulled (a private registry needs a Container Registry credential on the execution environment, see [Execution environments](execution-environments.md#private-registries)). Receptor gives up on a job pod that stays pending for two hours (setting `AWX_CONTAINER_GROUP_POD_PENDING_TIMEOUT`).
+3. **Is it blocked by limits?** The instance group `default` has no limit on forks or concurrent jobs, unless somebody set `max_forks` or `max_concurrent_jobs` on it.
+4. **Is it waiting for its project or inventory?** Project updates and inventory syncs run first, in the task pod. Look at the jobs list for an update that is running or failed.
+
+## Login problems
+
+- **The admin password.** The generated password is in the secret `<name>-admin-password`, see [Install: Log in](install.md#3-log-in). The operator sets it **only when it creates the admin user**. Changing the secret later does not change the password. Set a new one in Belfry:
+
+    ```bash
+    kubectl -n awx exec deployment/awx-web -c awx-web -- awx-manage update_password --username=admin --password='choose-a-new-password'
+    ```
+
+    It prints `Password updated`.
+- **LDAP, SAML, OIDC and API tokens** do not exist in Belfry 1.x. Only local users with a password can log in, and scripts use a username and password. See the [FAQ](faq.md#can-i-log-in-with-ldap-saml-or-oidc). Users that came from external login in AWX need a local password, see [Migrating](migrate.md#login-methods).
+- **Secure cookies.** With `csrf_cookie_secure: true` or `session_cookie_secure: true`, the browser sends the cookies only over HTTPS. A login through plain HTTP, for example on a NodePort, then fails. Use HTTPS, or turn the settings off for the test.
+
+## What to include in a bug report
+
+Open an issue in [belfry](https://github.com/belfry-project/belfry/issues), or in [belfry-operator](https://github.com/belfry-project/belfry-operator/issues) if the operator, a backup or a restore is the problem. For a vulnerability, see [Security](security.md) and do not open an issue. Include:
+
+- **Versions.** The Belfry version from `/api/v2/ping/`, the operator image, the Kubernetes version and distribution, and the storage class:
+
+    ```bash
+    kubectl -n awx get deployment awx-operator-controller-manager -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+    kubectl version
+    ```
+
+- **What you did and what you expected**, and whether it is a new install, an upgrade (from which version) or a restore.
+- **The `AWX` resource**, without passwords: `kubectl -n awx get awx awx -o yaml`. It names secrets and does not hold their content, but `extra_settings` can hold values you do not want to publish.
+- **The state of the cluster:** `kubectl -n awx get pods,jobs,pvc` and the events.
+- **The logs** of the containers that matter, from the table above: the operator for install problems, `awx-web` and `awx-task` for application problems. Add `--previous` if a container restarted.
+- **For a job:** the job ID, its output, and the execution environment image.
+
+Never paste secrets, tokens, passwords or the content of `<name>-secret-key`.

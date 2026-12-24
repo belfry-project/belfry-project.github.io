@@ -85,6 +85,8 @@ kubectl -n awx exec awx-postgres-18-0 -- psql -tAc 'SHOW server_version'
 
 Backups made from PostgreSQL 15, by belfry-operator 1.0.0 or by awx-operator, restore into a PostgreSQL 18 database. The [upgrade test](migrate.md#what-the-upgrade-test-covers) checks the migration from AWX {{ awx.version }} and from belfry-operator 1.0.0, and backups and restores on both versions.
 
+If something goes wrong, see [Troubleshooting](troubleshooting.md#the-migration-job). There is no rollback: the way back is the backup you took.
+
 ## Upgrading instances one at a time
 
 With `auto_upgrade: false` in an `AWX` resource, the operator leaves a running instance alone. To upgrade it later, set `auto_upgrade: true`, wait for the upgrade, and set it back. See [auto upgrade](https://belfry-project.github.io/docs/operator/user-guide/advanced-configuration/auto-upgrade.html) in the operator reference.
