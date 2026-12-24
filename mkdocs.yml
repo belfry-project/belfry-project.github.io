@@ -32,22 +32,22 @@ validation:
 extra:
   # All released versions: the labels "Available since X" must name one of them.
   # Add the new version at every release. hooks/status_check.py checks the labels.
-  released_versions: ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.3.1", "1.3.2"]
+  released_versions: ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.3.1", "1.3.2", "1.3.3"]
   release:
     # The Belfry release documented here: the tag of the GitHub releases and of
     # the ghcr.io images of belfry, belfry-ee and belfry-operator.
-    version: "1.3.2"
+    version: "1.3.3"
     # The operator manifest attached to the belfry-operator GitHub release.
-    operator_manifest: https://github.com/belfry-project/belfry-operator/releases/download/1.3.2/belfry-operator.yaml
+    operator_manifest: https://github.com/belfry-project/belfry-operator/releases/download/1.3.3/belfry-operator.yaml
     # The Helm repository (GitHub Pages of belfry-project/helm-charts), the
     # name used for it in the commands, the chart and its version.
     helm_repo: https://belfry-project.github.io/helm-charts
     helm_repo_name: belfry
     helm_chart: belfry-operator
-    chart_version: "1.3.2"
+    chart_version: "1.3.3"
     # The image of the managed execution environment "AWX EE (latest)" that
     # the operator registers: the EE of the same release (DECISIONS.md, 2026-11-06).
-    latest_ee_image: ghcr.io/belfry-project/belfry-ee:1.3.2
+    latest_ee_image: ghcr.io/belfry-project/belfry-ee:1.3.3
     # The ansible-core minor version in belfry-ee.
     ansible_core: "2.22"
   # Status labels of docs/changes-since-awx.md. This is the one place to edit
@@ -60,9 +60,9 @@ extra:
     now_130: "Available since 1.3.0"
     now_131: "Available since 1.3.1"
     # 1.3.3: credential types and lookups, password rules, auditor role.
-    credtypes: "Coming in 1.3.3"
-    pwrules: "Coming in 1.3.3"
-    auditor: "Coming in 1.3.3"
+    credtypes: "Available since 1.3.3"
+    pwrules: "Available since 1.3.3"
+    auditor: "Available since 1.3.3"
     # 1.4.0: login methods, tokens, login screens, keeping old data.
     oidc: "Coming in 1.4.0"
     okta: "Coming in 1.4.0"
