@@ -23,9 +23,11 @@ kubectl apply -f awxbackup.yaml
 kubectl -n awx get awxbackup awx-backup-2026-11-05 -o jsonpath='{.status}{"\n"}'
 ```
 
-The backup is done when the status shows `backupDirectory` (and `backupClaim`, the PVC it is in). By default the operator creates a PVC `<backup name>-claim`. Use `backup_pvc` for an existing PVC, for example one shared by all backups.
+The backup is done when the status shows `backupDirectory` (and `backupClaim`, the PVC it is in). By default the operator uses the PVC `<instance name>-backup-claim` (for example `awx-backup-claim`). It creates it when it is missing, with 5Gi and the default storage class unless you set `backup_storage_requirements` and `backup_storage_class`, and later backups reuse it. Use `backup_pvc` for another, existing PVC.
 
-Deleting the `AWXBackup` resource keeps the backup data, unless you set `clean_backup_on_delete: true`. Deleting the namespace deletes the PVC too.
+Deleting the `AWXBackup` resource keeps the backup data, unless you set `clean_backup_on_delete: true` (default `false`). Deleting the namespace deletes the PVC too. The operator has no retention: every backup stays in its own directory (`/backups/tower-openshift-backup-<time>`) on the PVC until you delete it, so make the PVC large enough for the backups you keep, or delete old `AWXBackup` resources that have `clean_backup_on_delete: true`.
+
+A backup directory has three files: `tower.db` (the database dump, in PostgreSQL's custom format), `secrets.yml` (the secrets) and `awx_object` (the `AWX` spec). An instance that works after a [restore into a new instance name](#restoring) is the only real proof that a backup is good: try that from time to time.
 
 For scheduled backups, create `AWXBackup` resources from a CronJob, or with your GitOps tool. All fields are in the [operator reference](https://belfry-project.github.io/docs/operator/), and in the CRD:
 
@@ -35,13 +37,14 @@ kubectl explain awxbackup.spec
 
 ## Copying a backup off the cluster
 
-A backup in a PVC in the same namespace does not protect you against losing the cluster or the namespace. Copy it somewhere else, for example with a temporary pod that mounts the backup PVC:
+A backup in a PVC in the same namespace does not protect you against losing the cluster or the namespace. Copy it somewhere else, for example with a temporary pod that mounts the backup PVC (the name is in `status.backupClaim` of the backup):
 
 ```bash
+BACKUP_PVC=$(kubectl -n awx get awxbackup awx-backup-2026-11-05 -o jsonpath='{.status.backupClaim}')
 kubectl -n awx run backup-copy --restart=Never --image=busybox --overrides='
 {"spec": {"containers": [{"name": "backup-copy", "image": "busybox", "command": ["sleep", "3600"],
   "volumeMounts": [{"name": "backup", "mountPath": "/backups"}]}],
-  "volumes": [{"name": "backup", "persistentVolumeClaim": {"claimName": "awx-backup-2026-11-05-claim"}}]}}'
+  "volumes": [{"name": "backup", "persistentVolumeClaim": {"claimName": "'"$BACKUP_PVC"'"}}]}}'
 kubectl -n awx wait pod/backup-copy --for=condition=Ready
 kubectl -n awx cp backup-copy:/backups ./awx-backups
 kubectl -n awx delete pod backup-copy

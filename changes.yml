@@ -18,7 +18,7 @@ categories:
   - id: build
     title: Builds and distribution
   - id: independence
-    title: Independent of Red Hat infrastructure
+    title: An independent project
 
 changes:
   - category: features
@@ -242,7 +242,7 @@ changes:
       - belfry-project/belfry#28
 
   - category: support
-    title: Execution environment on CentOS Stream 10, Python 3.14 and ansible-core 2.22
+    title: Execution environment on AlmaLinux 10, Python 3.14 and ansible-core 2.22
     description: >-
       The AWX 24.6.1 execution environment runs ansible-core 2.15, end-of-life since
       November 2024, on Python 3.9, end-of-life since October 2025. Upstream later
@@ -411,8 +411,10 @@ changes:
       AWX builds install several dependencies from moving branches, so the same release
       could produce different images. Belfry pins every dependency to an exact version
       or commit. Renovate proposes updates as pull requests, which go through CI. The
-      execution environment pins its base image by digest, its collections to exact
-      versions and installs awxkit from the latest Belfry release.
+      execution environment pins its base image by digest and its collections to exact
+      versions. It installs awxkit and the awx.awx collection from the newest Belfry
+      release that exists when it is built, so the execution environment of release
+      1.3.1 contains the 1.2.0 packages.
     links:
       - belfry-project/belfry#3
       - belfry-project/belfry-ee#2
@@ -467,13 +469,16 @@ changes:
       - belfry-project/helm-charts#8
 
   - category: independence
-    title: Built, tested and published entirely on GitHub
+    title: Built, tested and published on GitHub
     description: >-
-      Belfry no longer depends on Quay, Ansible Galaxy, PyPI, SonarCloud, AWS or Red Hat's
-      internal build system (Konflux) to build or release. Everything runs on GitHub
-      Actions and is published to GitHub. The OpenAPI schema of each release is attached
-      to its GitHub release, and pull requests are checked against the schema of their
-      base branch instead of one on AWS S3.
+      Belfry is built, tested and released with GitHub Actions, and published to GitHub
+      Container Registry, GitHub Releases and GitHub Pages, not to Quay, Ansible Galaxy
+      or PyPI. It does not use SonarCloud, AWS or Red Hat's internal build system
+      (Konflux). The builds still download third-party packages: the base images
+      (AlmaLinux from quay.io, UBI from Red Hat's registry), the execution environment's
+      collections from Ansible Galaxy and its Python packages from PyPI. The OpenAPI schema
+      of each release is attached to its GitHub release, and pull requests are checked
+      against the schema of their base branch instead of one on AWS S3.
     links:
       - belfry-project/belfry#11
       - belfry-project/belfry#43

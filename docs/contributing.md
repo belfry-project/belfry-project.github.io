@@ -23,14 +23,16 @@ Belfry is a community project, and every contribution helps: a bug report, a mig
 
 ## Development environment
 
-The application is developed with the docker-compose environment from AWX. You need Docker (or Podman with docker-compose), `make`, Git and about 8 GB of memory:
+The application is developed with the docker-compose environment from AWX. You need Docker (or Podman with docker-compose), `make`, Git, Ansible, OpenSSL and about 8 GB of memory:
 
 ```bash
 git clone https://github.com/belfry-project/belfry.git
 cd belfry
-make docker-compose-build   # optional: otherwise ghcr.io/belfry-project/belfry_devel:main is used
+make docker-compose-build   # optional on main; otherwise ghcr.io/belfry-project/belfry_devel:<your branch> is used
 make docker-compose
 ```
+
+The image is tagged with your branch name. Only `main` and the `feature_*` branches of the belfry repository have a published `belfry_devel` image, so build it yourself on any other branch.
 
 Then, in another terminal, create an admin user and open <https://localhost:8043>:
 
@@ -38,7 +40,7 @@ Then, in another terminal, create an admin user and open <https://localhost:8043
 docker exec -ti tools_awx_1 awx-manage createsuperuser
 ```
 
-The full instructions, including the UI, a Keycloak or LDAP server, execution nodes and debugging, are in [`tools/docker-compose/README.md`](https://github.com/belfry-project/belfry/blob/main/tools/docker-compose/README.md).
+The full instructions, including the UI, a mesh of execution nodes, a cluster, optional extras such as Splunk and HashiCorp Vault, and debugging, are in [`tools/docker-compose/README.md`](https://github.com/belfry-project/belfry/blob/main/tools/docker-compose/README.md).
 
 For the operator, see its [development guide](https://belfry-project.github.io/docs/operator/development.html). It needs a Kubernetes cluster, for example kind.
 

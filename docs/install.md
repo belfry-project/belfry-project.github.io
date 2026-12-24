@@ -7,11 +7,11 @@ Belfry runs on Kubernetes and is managed by **belfry-operator**: you install the
 
 ## Requirements
 
-- A Kubernetes cluster that is still supported upstream, on amd64 or arm64 nodes. The operator's tests run on [kind](https://kind.sigs.k8s.io/). A single server with k3s on AlmaLinux 10 is tested as well. OpenShift works as with awx-operator.
-- For a small instance, at least 2 CPUs and 4 GB of memory available, more for real workloads.
+- A Kubernetes cluster that is still supported upstream, on amd64 or arm64 nodes. The operator's tests run on [kind](https://kind.sigs.k8s.io/). A single server with k3s on AlmaLinux 10 was tested by hand with release 1.3.1, outside of CI. The operator supports OpenShift routes (see [Expose the service](#4-expose-the-service)), but Belfry's tests do not run on OpenShift.
+- For a small instance, the default resource requests add up to about 0.7 CPU and 0.8 GiB of memory, plus about 0.25 CPU and 100 MiB for every running job. These are requests, not limits and not a sizing advice: size real workloads for their jobs.
 - A default StorageClass, for the PostgreSQL volume (or bring your own database, see the [operator reference](https://belfry-project.github.io/docs/operator/user-guide/database-configuration.html)).
 - `kubectl` with access to the cluster, and [Helm](https://helm.sh/) 3 if you use the chart.
-- The nodes need to pull from `ghcr.io` (Belfry, the operator and the execution environment), `docker.io` (Redis) and `quay.io` (PostgreSQL, and the init image for persistent projects: AlmaLinux 10 minimal). For disconnected clusters, mirror those images and set the image fields of the `AWX` resource.
+- The nodes need to pull from `ghcr.io` (Belfry, the operator and the execution environment), `docker.io` (Redis) and `quay.io` (PostgreSQL, and the init image for persistent projects: AlmaLinux 10 minimal). For disconnected clusters, mirror those images, the operator image included, and set the image fields of the `AWX` resource.
 
 All commands below use the namespace `awx`, like awx-operator. You can choose another one.
 
@@ -26,6 +26,15 @@ Choose one of the three ways. They install the same operator.
     ```bash
     kubectl apply --server-side -f {{ release.operator_manifest }}
     kubectl -n awx rollout status deployment/awx-operator-controller-manager
+    ```
+
+    The release also has a checksum file. To check the manifest before you apply it, download both into one directory:
+
+    ```bash
+    curl -sSLO {{ release.operator_manifest }}
+    curl -sSLO {{ release.operator_manifest }}.sha256
+    sha256sum -c belfry-operator.yaml.sha256
+    kubectl apply --server-side -f belfry-operator.yaml
     ```
 
 === "Kustomize"
@@ -114,13 +123,13 @@ kubectl -n awx rollout status deployment/awx-task --timeout=20m
 
 `kubectl wait --for=create` needs kubectl 1.31 or newer. With an older kubectl, repeat `kubectl -n awx get deployment awx-web awx-task` until both exist.
 
-For scripts: right after the rollout, API writes can still fail with HTTP 500 for about 20 seconds, until the task pod has registered its instance. `/api/v2/ping/` needs no login and lists the instances. Wait until one has a capacity above 0 (this example needs `curl` and `jq`):
+For scripts: right after the rollout, API writes can still fail with HTTP 500 (`No task instances are READY and Enabled`) for some seconds, until the task pod has registered its instance. In one test run it lasted 22 seconds, in another it did not happen. `/api/v2/ping/` needs no login and lists the instances. Wait until one has a capacity above 0 (this example needs `curl` and `jq`):
 
 ```bash
 until curl -sk https://<your Belfry server>/api/v2/ping/ | jq -e '[.instances[] | select(.capacity > 0)] | length > 0' >/dev/null; do sleep 5; done
 ```
 
-The resource is still named `AWX`, and the objects are still called `awx-...`, so that existing installations keep working. See the [operator reference](https://belfry-project.github.io/docs/operator/) for every field of the resource: resources, node placement, external databases, LDAP, extra settings, and more.
+The resource is still named `AWX`, and the objects are still called `awx-...`, so that existing installations keep working. See the [operator reference](https://belfry-project.github.io/docs/operator/) for every field of the resource: resources, node placement, external databases, extra settings, and more. The `ldap_*` fields in it do not give working LDAP login: Belfry 1.x has local login only, see the [FAQ](faq.md#can-i-log-in-with-ldap-saml-or-oidc).
 
 ## 3. Log in
 
@@ -164,9 +173,11 @@ The operator creates the service `<name>-service` on port 80. Choose how to reac
       ingress_hosts:
         - hostname: belfry.example.com
           tls_secret: belfry-tls
+      csrf_cookie_secure: true
+      session_cookie_secure: true
     ```
 
-    The TLS secret is a normal `kubernetes.io/tls` secret in the same namespace, for example from cert-manager (add its annotation with `ingress_annotations`).
+    The TLS secret is a normal `kubernetes.io/tls` secret in the same namespace, for example from cert-manager (add its annotation with `ingress_annotations`). Both cookie settings default to `false`. Set them to `true` when users reach Belfry over HTTPS only.
 
 === "OpenShift route"
 
