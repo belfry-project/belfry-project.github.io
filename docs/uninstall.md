@@ -76,7 +76,7 @@ The PVC `postgres-15-...` only exists on instances from belfry-operator 1.0.0 or
     helm -n awx uninstall belfry-operator
     ```
 
-    This removes the operator, and the `AWX` resource if the chart created it (`AWX.enabled`), with the same results as step 3. Helm keeps the CRDs and the namespace. Delete them yourself, if you want that:
+    This removes the operator. The `AWX` resource and its secret key, database and admin password secrets stay when the chart created them (`AWX.enabled`), as from chart 1.4.0 (value `keepOnUninstall`, default `true`): the secret key is what makes your credentials readable. To remove the instance on purpose, set `keepOnUninstall: false`, run `helm upgrade`, and then uninstall, with the same results as step 3. Charts before 1.4.0 delete the `AWX` resource and these secrets at once. Helm keeps the CRDs and the namespace. Delete them yourself, if you want that:
 
     ```bash
     kubectl delete crd awxs.awx.ansible.com awxbackups.awx.ansible.com \

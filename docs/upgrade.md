@@ -91,6 +91,34 @@ If something goes wrong, see [Troubleshooting](troubleshooting.md#the-migration-
 
 With `auto_upgrade: false` in an `AWX` resource, the operator leaves a running instance alone. To upgrade it later, set `auto_upgrade: true`, wait for the upgrade, and set it back. See [auto upgrade](https://belfry-project.github.io/docs/operator/user-guide/advanced-configuration/auto-upgrade.html) in the operator reference.
 
+## Upgrading to 1.4.0 { #upgrade-140 }
+
+Any 1.x release can be upgraded straight to 1.4.0. Your `AWX` resource needs no changes, and nothing needs to be done by hand afterwards. Read this list first, because some things change on upgrade.
+
+**From 1.3.3.**
+
+- The operator runs the database migrations in the migration Job, as always. Without a login method, nothing changes for your users: local login works as before.
+- **Single sign-on is off until you set it up.** See [Single sign-on](sso.md). Before you do, set the setting **Base URL of the service** (`TOWER_URL_BASE`, Settings, System) to your https address, and keep a local superuser as backup.
+- **API tokens are available again** ([API tokens](api-tokens.md)). New tokens last one year by default (`API_TOKEN_EXPIRE_SECONDS`). Users of single sign-on cannot use tokens unless you set `ALLOW_OAUTH2_FOR_EXTERNAL_USERS`.
+- **Tokens and login settings of an AWX migration.** If you migrated from AWX with a version before 1.4.0, they were deleted at that time and cannot be recovered. Only a migration with 1.4.0 or newer keeps them.
+- **External database (not managed by the operator).** When the new image needs a database migration, the operator now **stops the old web and task pods** (scales them to 0) before it migrates, then starts the new pods. Expect downtime from that moment until the new pods are ready. Before, the old pods kept running while the schema changed. If the migration fails, the Deployments stay at 0 replicas until you fix the cause, and the next reconcile continues. The operator remembers the replica counts in the annotation `awx.ansible.com/replicas-before-migration`. With `auto_upgrade: false` nothing changes.
+- **Database connections.** The operator now sets `connect_timeout` 10 seconds, TCP keepalives (`postgres_keepalives`, `postgres_keepalives_idle`, `postgres_keepalives_interval`, `postgres_keepalives_count`) and `tcp_user_timeout` 30000 milliseconds (new field `postgres_tcp_user_timeout` of the `AWX` resource) in the default database settings. A dead connection after a database outage or a failover is dropped after about 30 seconds instead of hanging. Queries that the database is still computing are not cut. Unix sockets are not affected. `extra_settings` can still override `DATABASES`.
+- **Jobs after a database outage.** The task pod now waits up to 30 minutes (`DISPATCHER_DB_FINAL_UPDATE_TOLERANCE`, in seconds) to save the final status of a job, and keeps the job's receptor work unit until it is saved. Jobs whose work unit is gone end as `canceled` or `error` (never `successful`) after 5 minutes without events (`JOB_ORPHAN_GRACE_SECONDS`).
+- **Restoring an external database.** An `AWXRestore` of a backup of an installation with an external database now **refuses** to write into a database that already has AWX data. The restore stops with a message on the `AWXRestore` and changes nothing. To replace the data on purpose, set `confirm_overwrite_external_database: true` in the `AWXRestore`. `force_drop_db` is not consent: if you set it routinely, add the new field when you really want to overwrite. To restore into another database, use `spec_overrides.postgres_configuration_secret` (the Secret must exist). See [Backup and restore](backup-restore.md).
+- **Custom resource definitions.** The four CRDs now carry `helm.sh/resource-policy: keep` and `argocd.argoproj.io/sync-options: Prune=false,Delete=false`, so Argo CD and kustomize no longer prune them. Deleting a CRD deletes every `AWX` resource in the cluster.
+- **Helm: `helm uninstall` keeps your instance.** With `AWX.enabled: true`, the chart now keeps the `AWX` resource and the secret key, database and admin password secrets when you run `helm uninstall` (value `keepOnUninstall`, default `true`). Before, the uninstall deleted them, and without the secret key every credential in the database is lost. Scripts that relied on the old behaviour need extra steps: set `keepOnUninstall: false` and run `helm upgrade` before `helm uninstall`. To install again over the kept objects, see the README of the chart ("Uninstalling"). Apply the CRDs first, as for every chart upgrade ([why](#helm)).
+
+**From 1.0.0 to 1.3.2.** All of the above, and the changes of 1.3.3:
+
+- Credential types and external secret lookups that were missing (AWS, Azure, Google, VMware, OpenStack, HashiCorp Vault, CyberArk and others) are loaded again. Test a credential of a cloud type or a lookup after the upgrade.
+- The `LOCAL_PASSWORD_MIN_*` settings apply again when a local password is set.
+- System auditors from AWX {{ awx.version }} get their role back. Check who is a system auditor.
+- 1.3.2 fixes `projects_persistence: true` (pods did not start in 1.1.0 to 1.3.1).
+
+**Installations that run jobs with podman (not Kubernetes)** and upgrade from 1.3.0 or older: see the release notes of 1.3.1 (`DEFAULT_CONTAINER_RUN_OPTIONS` uses `--network pasta`). Installations with the operator are not affected.
+
+**Migrating from AWX.** 1.3.3 is the minimum version, and 1.4.0 is the first one that keeps your old login settings and API tokens: see [Migrating](migrate.md#login-methods).
+
 ## Following `main`
 
 The `:main` images are built from every commit on `main`. They are for testing and development, not for production: they can contain unreleased database migrations, and there is no supported way back to a release from them. To try them, deploy an operator built from `main` (`?ref=main` and `newTag: main` in Kustomize), which deploys `ghcr.io/belfry-project/belfry:main`.

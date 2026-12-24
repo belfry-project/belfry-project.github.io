@@ -13,7 +13,7 @@ It answers five questions:
 !!! abstract "For the decision maker"
     - **What it brings:** current, supported software, two years of fixes, signed and scanned images, new API and UI features. Your playbooks, API paths and `AWX` resource stay the same.
     - **Main risks:** a newer ansible-core ({{ release.ansible_core }}) can change playbook behaviour, the managed database is copied to PostgreSQL 18 with downtime, and some login methods are missing.
-    - **When to move:** use 1.3.3 or newer. If you need single sign-on (OIDC, Okta, Entra ID, SAML) or API tokens, wait for 1.4.0. If you need LDAP, RADIUS or TACACS+, do not move yet.
+    - **When to move:** use 1.4.0 or newer (1.3.3 is the minimum). It has single sign-on (OIDC, Okta, Entra ID, SAML) and API tokens, and it keeps your old login settings and tokens when you migrate. If you need LDAP, RADIUS or TACACS+, do not move yet.
     - **How to go back:** for production, move side by side on a copy of the database and leave the old AWX untouched. Going back is then switching back to it.
 
 !!! info "Version status"
@@ -23,7 +23,7 @@ It answers five questions:
     - **Coming in X**: finished or nearly finished, not released yet.
     - **Not planned yet**: we have no date and make no promise.
 
-    The labels are set in one place in the site configuration, so they are easy to update when a release ships. Version 1.3.3 brought back credential types, password rules and the auditor role. Version 1.4.0 brings the login methods, API tokens and login screens.
+    The labels are set in one place in the site configuration, so they are easy to update when a release ships. Version 1.3.3 brought back credential types, password rules and the auditor role. Version 1.4.0 brings the login methods, API tokens and login screens, keeps your old login settings and tokens when you migrate, and ends jobs that were left running after a database outage.
 
     Words in *italics* are explained the first time they appear.
 
@@ -34,7 +34,7 @@ It answers five questions:
 - **Current software.** AlmaLinux 10, Python 3.14, Django 5.2, PostgreSQL 18, ansible-core {{ release.ansible_core }} in the execution environment. AWX {{ awx.version }} runs on versions that have reached end of life.
 - **Two years of fixes.** Belfry includes the changes made to AWX's development branch after July 2024, which were never released.
 - **New features.** Run a playbook directly from a project, search hosts by facts, a host overview, an API explorer.
-- **Login and API tokens come back, stricter.** OIDC, Okta, Microsoft Entra ID and SAML login and API tokens: {{ status.oidc }}. Until then, Belfry 1.x has only local username and password login.
+- **Login and API tokens come back, stricter.** OIDC, Okta, Microsoft Entra ID and SAML login and API tokens: {{ status.oidc }}. See [Single sign-on](sso.md) and [API tokens](api-tokens.md). Belfry 1.0.0 to 1.3.3 have only local username and password login.
 - **Some things are missing.** LDAP, RADIUS, TACACS+ and GitHub login and OAuth applications: {{ status.ldap }}.
 - **Some things work differently.** A newer ansible-core, unique template names, nested teams flattened. Test your playbooks before you move.
 
@@ -52,7 +52,7 @@ This section only states facts that you can check in public sources. It does not
 
 **What this means for Belfry.** Belfry continues from the AWX development branch. That is why it gets more than two years of fixes. It is also why it got the removals: the development branch no longer has the old login code or the token code. The shared library still has the building blocks for login.
 
-**What Belfry does about it.** Belfry brings back OIDC, SAML and API tokens ({{ status.oidc }}). They are built on the shared library, with their own stricter rules (section 3). They are not a copy of the old AWX code. LDAP, RADIUS and TACACS+ are not part of this work ({{ status.ldap }}).
+**What Belfry does about it.** Belfry brings back OIDC (with Okta and Entra ID), SAML and API tokens ({{ status.oidc }}). They are built on the shared library, with their own stricter rules (section 3). They are not a copy of the old AWX code. LDAP, RADIUS and TACACS+ are not part of this work ({{ status.ldap }}).
 
 ## 3. Login and API tokens
 
@@ -61,25 +61,25 @@ This section only states facts that you can check in public sources. It does not
 | What | AWX {{ awx.version }} | Belfry now ({{ release.version }}) | Belfry status |
 |---|---|---|---|
 | Local username and password | Yes | Yes | {{ status.now_100 }} |
-| OpenID Connect (OIDC), generic provider | Yes | No | {{ status.oidc }} |
-| Okta | Through generic OIDC or SAML | No | {{ status.okta }}: its own login type, checks the issuer |
-| Microsoft Entra ID | "Azure AD" login, one shared tenant endpoint | No | {{ status.entra }}: its own login type for **one tenant** |
-| Entra ID **without a client secret** | No | No | {{ status.entra_nosecret }}: the web pod proves its identity with a Kubernetes service account token (*workload identity federation*). No secret to store or renew. |
-| SAML | Yes | No | {{ status.saml }}: the identity provider's signature is always required |
-| Google | Own Google login | No | {{ status.google }} |
+| OpenID Connect (OIDC), generic provider | Yes | Yes | {{ status.oidc }} |
+| Okta | Through generic OIDC or SAML | Yes | {{ status.okta }}: its own login type, checks the issuer |
+| Microsoft Entra ID | "Azure AD" login, one shared tenant endpoint | Yes | {{ status.entra }}: its own login type for **one tenant** ([setup](sso.md#microsoft-entra-id)) |
+| Entra ID **without a client secret** | Yes | No | {{ status.entra_nosecret }}: the web pod proves its identity with a Kubernetes service account token (*workload identity federation*). No secret to store or renew. |
+| SAML | Yes | Yes | {{ status.saml }}: the identity provider's signature is always required |
+| Google | Own Google login | Yes | {{ status.google }} |
 | GitHub (and GitHub organization or team login) | Yes | No | {{ status.github }}. GitHub login uses OAuth2, not OIDC, so the generic OIDC login does not cover it. |
 | LDAP | Yes | No | {{ status.ldap }} |
 | RADIUS | Yes | No | {{ status.radius }} |
 | TACACS+ | Yes | No | {{ status.tacacs }} |
-| Personal API tokens | Yes (`/api/v2/tokens/`) | No: a token gets error 401 | {{ status.tokens }} |
-| `awx login` and the `--conf.token` option of the CLI | Yes | No | {{ status.awx_login }} |
-| Token in the `awx.awx` collection (`aap_token`, `controller_oauthtoken`) | Yes | The option exists, but the server refuses tokens | {{ status.tokens }} |
+| Personal API tokens | Yes (`/api/v2/tokens/`) | Yes, see [API tokens](api-tokens.md) | {{ status.tokens }} |
+| `awx login` and the `--conf.token` option of the CLI | Yes | Yes | {{ status.awx_login }} |
+| Token in the `awx.awx` collection (`aap_token`, `controller_oauthtoken`) | Yes | Yes | {{ status.tokens }} |
 | Module `awx.awx.token` (create a token in a playbook) | Yes | No | {{ status.token_module }} |
 | OAuth applications (Authorization code flow for other programs) | Yes | No | {{ status.oauth_apps }} |
-| Login screens: buttons for single sign-on, screens for login methods and API tokens | Yes | No | {{ status.login_screens }} |
+| Login screens: buttons for single sign-on, screens for login methods and API tokens | Yes | Yes | {{ status.login_screens }} |
 | Import the old login settings into the new login methods | - | No | {{ status.import_settings }} |
 
-In Belfry {{ release.version }} you can log in only with a local account. Local accounts also stay as a backup way in when a provider is down. This is tested: with the provider stopped, a local administrator can still log in.
+In Belfry {{ release.version }} you can log in with a local account or through a login method that an administrator sets up ([Single sign-on](sso.md)). Local accounts also stay as a backup way in when a provider is down. This is tested: with the provider stopped, a local administrator can still log in.
 
 ### 3.2 What is stricter, and why
 
@@ -102,18 +102,18 @@ Single sign-on and tokens are the doors to your automation. We made the rules st
 
 The upgrade changes the database. What happens to your login data depends on the Belfry version you migrate to.
 
-| Data | In Belfry 1.0.0 to {{ release.version }} | {{ status.keep_old_data }} |
+| Data | In Belfry 1.0.0 to 1.3.3 | {{ status.keep_old_data }} |
 |---|---|---|
 | LDAP, SAML, OIDC, RADIUS, TACACS+ and social login settings | **Deleted** by the migration. It cannot be reversed. | Kept under a hidden name (`LEGACY_AUTH__...`). The settings API does not show them. Encrypted values stay readable. |
 | Stored LDAP distinguished name of each user, RADIUS, TACACS+ and SAML user links | Deleted | Copied to archive tables first |
-| API tokens | Deleted | Copied to an archive table as a hash only, then imported as working tokens when tokens are enabled. Holders keep using the same token. Expired tokens and tokens of users that no longer exist are skipped. |
+| API tokens | Deleted | Copied to an archive table as a hash only, then imported as working tokens. Holders keep using the same token. Expired tokens and tokens of users that no longer exist are skipped. |
 | OAuth applications | Deleted | Copied to an archive table. They are not usable. |
 | OAuth refresh tokens | Deleted | Not kept |
 | User accounts, teams, roles, job history | Kept | Kept |
 
 If you migrate to a version older than 1.4.0, save your login settings first (`GET /api/v2/settings/all/` as an administrator). Secrets show as `$encrypted$`, so get them from your password store. The [migration guide](migrate.md) lists the steps.
 
-Users who logged in with LDAP, RADIUS, TACACS+ or SAML in AWX have no usable password. Until their login method returns, an administrator must give them a local password, or they cannot log in.
+Users who logged in with LDAP, RADIUS, TACACS+ or SAML in AWX have no usable password. If they now log in through OIDC or SAML, turn on "Link existing users" for that login method so that they keep their old user ([how](sso.md#linking)). Users of LDAP, RADIUS or TACACS+ have no login method in Belfry yet: until then an administrator must give them a local password, or they cannot log in.
 
 ## 4. What is new or better
 
@@ -186,8 +186,8 @@ Most of these items show up only in some setups. Read the table and mark the row
 | What changes | Effect | What to do |
 |---|---|---|
 | **34 of 415 API URL patterns are removed**, almost all for tokens, OAuth applications, the old login view and the old role lists. The old `/api/swagger/` and `/api/redoc/` pages are replaced by `/api/v2/docs/`. Everything else (job, project, inventory, schedule, workflow and notification types, surveys, role fields) is identical. | Medium for token users | Search your scripts for `/tokens/`, `/applications/` and `/api/o/`. |
-| **The `awx` CLI** has no token commands until {{ status.tokens }}, and uses a session or basic authentication. | Medium | Use a username and password in CI jobs until then. |
-| **Management commands:** `cleanup_tokens`, `create_oauth2_token`, `revoke_oauth2_tokens` and `dump_auth_config` are gone. The two token commands return in 1.4.0 as new versions. `run_dispatcher` has no `--reload` and `--schedule` options. | Low | Check your runbooks. |
+| **The `awx` CLI** logs in with a token again ({{ status.tokens }}): `awx login`, `--conf.token`, `CONTROLLER_OAUTH_TOKEN`. | Low | See [API tokens](api-tokens.md). Username and password still work. |
+| **Management commands:** `cleanup_tokens`, `create_oauth2_token`, `revoke_oauth2_tokens` and `dump_auth_config` are gone. The two token commands are back as new versions in 1.4.0 (`create_oauth2_token` makes a token for a service account, see [API tokens](api-tokens.md#service-accounts)), and `cleanup_expired_tokens` is new. `run_dispatcher` has no `--reload` and `--schedule` options. | Low | Check your runbooks. |
 | **Removed options and modules:** the `application` module and the `applications` list in `awx export`. `awx import` silently ignores an `applications` key in an AWX export. | Low | Remove them from playbooks. |
 | **Settings screens:** a few settings are hidden in the UI but still work through the API (job event limits, bulk limits, custom login banner and logo). | Low | Use the API for those. |
 
@@ -225,7 +225,7 @@ Belfry runs like AWX on several nodes, and we tested it on three nodes (Belfry 1
 |---|---|
 | **No downtime when a node fails, if the ingress runs on several nodes.** Clients that used the other nodes saw no failed request. Jobs that ran on the lost node ended as `error` or `failed` after 2 to 8 minutes. None stayed running. Single-node ingress (the k3s default is one Traefik pod) caused 6 minutes of downtime. | Run your ingress controller and cluster DNS with replicas on several nodes. Spread the web and task pods over nodes. |
 | **The built-in (managed) database is a single point of failure.** If its node is lost, the whole UI and API are down until the node returns. | For production use an external, highly available PostgreSQL (see [planning](planning.md)). Back up regularly. |
-| **Known problem:** after a long database outage, jobs can stay "running" for up to an hour. AWX {{ awx.version }} has part of this problem too. Status: {{ status.stuck_jobs }}. | Restart the task pod that controls the job. The reaper then marks the job as failed. |
+| **After a long database outage, jobs could stay "running"** for up to an hour in Belfry 1.0.0 to 1.3.3, and could not be canceled. AWX {{ awx.version }} has part of this problem too. Fixed: {{ status.stuck_jobs }}. Jobs now finish with their real result, or end as `error` when their result cannot be recovered. They never become `successful` by mistake. | On older versions, restart the task pod that controls the job. The reaper then marks the job as failed. |
 
 
 ## 6. What is missing
@@ -234,11 +234,11 @@ We prefer to say this plainly. "Not planned yet" means: no date and no promise.
 
 | Missing | Effect | Status and plan |
 |---|---|---|
-| **All external login and API tokens in Belfry {{ release.version }}.** | Blocker if you depend on them | OIDC, Okta, Entra ID, SAML, tokens and login screens: {{ status.oidc }}. |
+| **LDAP, RADIUS, TACACS+, GitHub and Google-specific login, and OAuth applications.** The other login methods are back. | See the rows below | OIDC, Okta, Entra ID, SAML, tokens and login screens: {{ status.oidc }}. Set-up: [Single sign-on](sso.md), [API tokens](api-tokens.md). |
 | **LDAP, RADIUS and TACACS+ login** | Blocker for users of these | {{ status.ldap }}. A way to import the old settings: {{ status.import_settings }}. If you use LDAP, think about moving to OIDC or SAML at your identity provider. |
 | **GitHub login** and **Google login** | Blocker for users of these | GitHub: {{ status.github }}. Google: {{ status.google }}. |
 | **OAuth applications** | Blocker if other programs use your Belfry as a login provider | {{ status.oauth_apps }}. The data is kept at migration ({{ status.keep_old_data }}). |
-| **`awx.awx.token` module** | Medium | {{ status.token_module }}. For service accounts, an administrator with shell access creates the token with `awx-manage create_oauth2_token --user <name>`. Or use basic authentication. |
+| **`awx.awx.token` module** | Medium | {{ status.token_module }}. For service accounts, an administrator with shell access creates the token with `awx-manage create_oauth2_token --user <name>` (see [API tokens](api-tokens.md#service-accounts)). |
 | **Terraform state inventory source** | Medium for users of it | It needs the `cloud.terraform` collection and a `terraform` program, which are in **neither** AWX {{ awx.version }} nor Belfry. {{ status.terraform }}. Build your own execution environment. |
 | **Other collections**, such as `community.general`, are not in the default execution environment. | Low | As in AWX. Use your own execution environment. |
 | **Red Hat subscription and analytics features** (subscription modules, the analytics report) | Low | Not applicable to Belfry. |
@@ -251,7 +251,7 @@ A short list. The [migration guide](migrate.md) has the detail, the commands and
 ### Before
 
 - [ ] Decide with your teams whether you need external login, API tokens, LDAP, RADIUS, TACACS+ or OAuth applications. Check the status labels in section 3.
-- [ ] Use Belfry **1.3.3 or newer** (and 1.4.0 or newer if you need single sign-on or tokens).
+- [ ] Use Belfry **1.4.0 or newer** if you need single sign-on or tokens, otherwise 1.3.3 or newer. 1.3.3 is the minimum version for migrating.
 - [ ] Save your login settings and the secret key. Take an `AWXBackup`. See the [migration guide](migrate.md).
 - [ ] List scripts, CI jobs and playbooks that use API tokens or the `token` module.
 - [ ] Make sure a local superuser with a known password exists.
@@ -269,8 +269,8 @@ A short list. The [migration guide](migrate.md) has the detail, the commands and
 
 - [ ] Log in as `admin` and as an ordinary local user. Compare the object counts.
 - [ ] Run a project sync and a job that uses a credential. Send a test notification.
-- [ ] Give a local password to users who used LDAP, RADIUS, TACACS+ or SAML, until their login method is back.
-- [ ] Move scripts from tokens to a username and password until tokens return ({{ status.tokens }}), then to tokens made for a local service account.
+- [ ] Set up single sign-on ([Single sign-on](sso.md)) and link the migrated users, or give a local password to users who used LDAP, RADIUS or TACACS+, until their login method is back.
+- [ ] Check that scripts with AWX tokens still work after the migration (personal tokens are imported), and move automation to tokens of a local service account ([API tokens](api-tokens.md#service-accounts)).
 - [ ] After single sign-on is available: create a login method, test it with one person, and only then tell everyone. Keep one local administrator.
 - [ ] Check the [troubleshooting page](troubleshooting.md) if something fails.
 
