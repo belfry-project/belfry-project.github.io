@@ -24,8 +24,49 @@ It takes about as long as an AWX upgrade: the web and task pods are replaced and
 !!! success "Tested every week"
     The steps below follow the automated [upgrade test](#what-the-upgrade-test-covers), which installs AWX {{ awx.version }} with awx-operator {{ awx.operator_version }} (kustomize, with a managed database), creates data, switches to belfry-operator and checks the result. Steps the test does not cover are marked **Not covered by the upgrade test**. The test does not cover an external database, and not the Helm way of switching.
 
+## Before you switch: notifications and company certificates { #before-switch }
+
+Belfry is stricter than AWX {{ awx.version }} about two kinds of outgoing connections. Check both while you still run AWX, because they fail only after the switch.
+
+### Notifications to internal addresses
+
+Belfry refuses to send **webhook, Mattermost, Rocket.Chat and Grafana** notifications to a host that resolves to a private, loopback or reserved address (10.x, 172.16.x to 172.31.x, 192.168.x, 127.x, and so on). Addresses in 169.254.0.0/16 and fe80::/10 (link-local, for example cloud metadata) are always refused. AWX {{ awx.version }} sent to any address. This protects against requests to internal services that the notification author must not reach (SSRF). A notification to an internal webhook, Mattermost, Grafana or Rocket.Chat, or to a Kubernetes service, **fails until an administrator fills the list**. The other notification types (email, Slack, PagerDuty, Twilio, IRC and AWS SNS) are not checked. Applies to Belfry 1.0.0 and newer.
+
+1. **List the destinations** of your notification templates (in AWX; `jq` needed):
+
+    ```bash
+    curl -sk -u admin:PASSWORD "https://AWX_HOST/api/v2/notification_templates/?page_size=200" | jq -r '
+      .results[] | select(.notification_type | IN("webhook","mattermost","rocketchat","grafana"))
+      | [.id, .name, .notification_type, (.notification_configuration | (.url // .mattermost_url // .rocketchat_url // .grafana_url))] | @tsv'
+    ```
+
+2. **Find out which are internal.** For each host name run `getent hosts HOST` from a pod or a machine in the same network as Belfry. An address in a private range means that the host must go on the list. A host name that does not resolve is refused too, unless it is on the list.
+3. **Prepare the list.** Entries can be IP addresses, CIDR ranges (`10.50.0.0/24`), host names (`chat.internal.example.com`) or a name with a leading dot (`.internal.example.com`, all subdomains, not the name itself). Prefer CIDR ranges: a host name entry skips the address check for that host and trusts DNS. A name that ends in digits or contains an underscore is not accepted as a host name entry; use its address range.
+4. **Set it right after the switch** (the setting does not exist in AWX): in the web UI under Settings, System, **Notification Connections Allowed List**, or with the API:
+
+    ```bash
+    curl -s -X PATCH -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" \
+      -d '{"NOTIFICATION_IP_ALLOW_LIST": ["10.50.0.0/24", ".internal.example.com"]}' \
+      https://BELFRY_HOST/api/v2/settings/system/
+    ```
+
+5. **Send a test notification** of each template: the **Test** button, or `POST /api/v2/notification_templates/ID/test/`, then read `status` and `error` of the new notification under `/api/v2/notifications/`. A refused destination shows the error `Notification URL 'chat.internal.example.com' resolves to blocked address 10.50.0.12`, or `Cannot resolve notification URL hostname '...'`, or for link-local `resolves to link-local address ... (always blocked)`.
+
+Webhook notifications also check every redirect against the same list, and drop credentials when the redirect goes to another origin. Mattermost, Rocket.Chat and Grafana notifications do not follow redirects any more: a destination that answers with a redirect fails. No other outgoing connection has this rule: the status callbacks of webhook templates (GitHub, GitLab, Bitbucket), external secret lookups, project sync and AWS SNS notifications are not checked.
+
+### Company certificate authorities
+
+Python in the Belfry images (3.14; the application used 3.12 in 1.0.0 and 3.14 from 1.1.0, the execution environment 3.14 from 1.0.0) checks certificates strictly (`VERIFY_X509_STRICT`, the default since Python 3.13). A **CA certificate without the `keyUsage` extension is refused**, and so is a chain where the CA has no subject key identifier (the server certificate then has no authority key identifier). AWX {{ awx.version }} (Python 3.11) accepted both. Check each CA certificate that you give to Belfry (`bundle_cacert_secret`, custom certificates in execution environments and credentials):
+
+```bash
+openssl x509 -in ca.crt -noout -ext keyUsage,basicConstraints,subjectKeyIdentifier
+```
+
+A good CA shows `CA:TRUE` under Basic Constraints (critical), `Certificate Sign` (and usually `CRL Sign`) under Key Usage, and a Subject Key Identifier. If the Key Usage or the Subject Key Identifier is missing, issue the CA again with these extensions, and then the certificates that it signed (they need the matching authority key identifier). The error looks like `[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: CA cert does not include key usage extension` or `Missing Authority Key Identifier`. We reproduced both with Python 3.14, and they do not occur with Python 3.11. Which of Belfry's connections use Python's strict check is still being tested; plan to fix the CA before you rely on it.
+
 ## Overview
 
+0. [Before you switch](#before-switch): notifications to internal addresses, and company certificate authorities
 1. [Check the prerequisites](#1-check-the-prerequisites)
 2. [Take a backup](#2-take-a-backup) with awx-operator, and keep it. With an external database, then [stop AWX and take a snapshot](#external-database)
 3. [Check your `AWX` resource](#3-check-your-awx-resource) for pinned images
