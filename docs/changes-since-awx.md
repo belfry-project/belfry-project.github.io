@@ -23,7 +23,7 @@ It answers five questions:
     - **Coming in X**: finished or nearly finished, not released yet.
     - **Not planned yet**: we have no date and make no promise.
 
-    The labels are set in one place in the site configuration, so they are easy to update when a release ships. Version 1.3.3 brings back credential types, password rules and the auditor role. Version 1.4.0 brings the login methods, API tokens and login screens.
+    The labels are set in one place in the site configuration, so they are easy to update when a release ships. Version 1.3.3 brought back credential types, password rules and the auditor role. Version 1.4.0 brings the login methods, API tokens and login screens.
 
     Words in *italics* are explained the first time they appear.
 
