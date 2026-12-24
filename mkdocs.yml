@@ -126,10 +126,14 @@ nav:
   - Introduction: index.md
   - Getting started:
       - Installing on Kubernetes: install.md
+      - Planning a production installation: planning.md
       - Migrating from AWX: migrate.md
   - Operating Belfry:
       - Upgrading Belfry: upgrade.md
       - Backup and restore: backup-restore.md
+      - Monitoring: monitoring.md
+      - Troubleshooting: troubleshooting.md
+      - Uninstalling: uninstall.md
       - Execution environments: execution-environments.md
       - Using the API: api.md
   - Trust and support:

@@ -6,6 +6,7 @@
 
 - **[Install Belfry](install.md)** on Kubernetes with the operator manifests or the Helm chart.
 - **[Migrate from AWX](migrate.md)** {{ awx.version }} (awx-operator {{ awx.operator_version }}) to Belfry, in place, with a backup to fall back on.
+- **[Plan a production installation](planning.md)**: size, database, storage, high availability, TLS, private registries and what to save. Then [monitor](monitoring.md), [troubleshoot](troubleshooting.md) and [uninstall](uninstall.md).
 - **[Belfry vs AWX](https://belfry-project.github.io/)**: every component version and change compared with the last AWX release.
 - **[Belfry manual](https://belfry-project.github.io/docs/belfry/)** and **[operator reference](https://belfry-project.github.io/docs/operator/)**: the AWX documentation, published for Belfry.
 

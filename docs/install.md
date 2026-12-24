@@ -8,10 +8,10 @@ Belfry runs on Kubernetes and is managed by **belfry-operator**: you install the
 ## Requirements
 
 - A Kubernetes cluster that is still supported upstream, on amd64 or arm64 nodes. The operator's tests run on [kind](https://kind.sigs.k8s.io/). A single server with k3s on AlmaLinux 10 was tested by hand with release 1.3.1, outside of CI. The operator supports OpenShift routes (see [Expose the service](#4-expose-the-service)), but Belfry's tests do not run on OpenShift.
-- For a small instance, the default resource requests add up to about 0.7 CPU and 0.8 GiB of memory, plus about 0.25 CPU and 100 MiB for every running job. These are requests, not limits and not a sizing advice: size real workloads for their jobs.
+- For a small instance, the default resource requests add up to about 0.7 CPU and 0.8 GiB of memory, plus about 0.25 CPU and 100 MiB for every running job. These are requests, not limits and not a sizing advice: size real workloads for their jobs, see [Planning a production installation](planning.md#size).
 - A default StorageClass, for the PostgreSQL volume (or bring your own database, see the [operator reference](https://belfry-project.github.io/docs/operator/user-guide/database-configuration.html)).
 - `kubectl` with access to the cluster, and [Helm](https://helm.sh/) 3 if you use the chart.
-- The nodes need to pull from `ghcr.io` (Belfry, the operator and the execution environment), `docker.io` (Redis) and `quay.io` (PostgreSQL, and the init image for persistent projects: AlmaLinux 10 minimal). For disconnected clusters, mirror those images, the operator image included, and set the image fields of the `AWX` resource.
+- The nodes need to pull from `ghcr.io` (Belfry, the operator and the execution environment), `docker.io` (Redis) and `quay.io` (PostgreSQL, and the init image for persistent projects: AlmaLinux 10 minimal). For disconnected clusters, mirror those images, the operator image included, and set the image fields of the `AWX` resource, see [the image list](planning.md#private-registry-and-disconnected-clusters).
 
 All commands below use the namespace `awx`, like awx-operator. You can choose another one.
 
@@ -210,6 +210,8 @@ The `version` field shows the Belfry version. In the UI, **Administration > Exec
 
 Next steps:
 
+- Read [Planning a production installation](planning.md) before you rely on the instance: size, database, storage, high availability, TLS, what to save.
 - [Back up](backup-restore.md) your new instance regularly.
+- Set up [monitoring](monitoring.md). If something does not work, see [Troubleshooting](troubleshooting.md). To remove Belfry, see [Uninstalling](uninstall.md).
 - Install the `awx.awx` collection or the `awx` CLI from the [belfry releases](https://github.com/belfry-project/belfry/releases) if you manage Belfry as code.
 - [Verify the images](verify-images.md) you run, if your policies require it.
