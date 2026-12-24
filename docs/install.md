@@ -3,7 +3,7 @@
 Belfry runs on Kubernetes and is managed by **belfry-operator**: you install the operator, then create an `AWX` resource, and the operator deploys Belfry, its PostgreSQL database and everything else. This is the same model as awx-operator, with the same resource kinds.
 
 !!! tip "Moving from AWX?"
-    Do not install Belfry next to an existing AWX: follow [Migrating from AWX](migrate.md) instead, which switches your existing installation in place.
+    Do not install Belfry next to an existing AWX: follow [Migrating from AWX](migrate.md) instead, which switches your existing installation in place. To see what changes first, read [What changes compared with AWX {{ awx.version }}](changes-since-awx.md).
 
 ## Requirements
 

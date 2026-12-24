@@ -30,6 +30,9 @@ validation:
 # else. Update them with each release (see the release procedure in
 # belfry-project/.github RELEASING.md).
 extra:
+  # All released versions: the labels "Available since X" must name one of them.
+  # Add the new version at every release. hooks/status_check.py checks the labels.
+  released_versions: ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.3.1", "1.3.2"]
   release:
     # The Belfry release documented here: the tag of the GitHub releases and of
     # the ghcr.io images of belfry, belfry-ee and belfry-operator.
@@ -55,6 +58,7 @@ extra:
     now_110: "Available since 1.1.0"
     now_120: "Available since 1.2.0"
     now_130: "Available since 1.3.0"
+    now_131: "Available since 1.3.1"
     # 1.3.3: credential types and lookups, password rules, auditor role.
     credtypes: "Coming in 1.3.3"
     pwrules: "Coming in 1.3.3"
@@ -69,6 +73,7 @@ extra:
     tokens: "Coming in 1.4.0"
     login_screens: "Coming in 1.4.0"
     keep_old_data: "Coming in 1.4.0"
+    stuck_jobs: "Coming in 1.4.0"
     awx_login: "Coming in 1.4.0"
     ui_sns: "Coming in 1.4.0"
     ui_galaxy: "Coming in 1.4.0"
@@ -132,6 +137,9 @@ theme:
 extra_css:
   - stylesheets/belfry.css
 
+hooks:
+  - hooks/status_check.py
+
 plugins:
   - search
   - macros:
@@ -158,11 +166,11 @@ markdown_extensions:
 
 nav:
   - Introduction: index.md
+  - What changes compared with AWX 24.6.1: changes-since-awx.md
   - Getting started:
       - Installing on Kubernetes: install.md
       - Planning a production installation: planning.md
       - Migrating from AWX: migrate.md
-      - What changes compared with AWX 24.6.1: changes-since-awx.md
   - Operating Belfry:
       - Upgrading Belfry: upgrade.md
       - Backup and restore: backup-restore.md

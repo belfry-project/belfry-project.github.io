@@ -14,6 +14,8 @@ For compatibility, Belfry keeps AWX's internal names: the `AWX` resource kind an
 
 ## Will my playbooks, `awx.awx` modules and API scripts keep working?
 
+See also [What changes compared with AWX {{ awx.version }}](changes-since-awx.md).
+
 The API is the same, so scripts and the `awx.awx` collection keep working. Playbooks run in a newer ansible-core ({{ release.ansible_core }} instead of {{ awx.ansible_core }}), which can need changes: see the [porting guides](migrate.md#7-update-execution-environments-and-playbooks). You can keep an older EE for playbooks that are not ported yet.
 
 ## Can I go back to AWX after migrating?

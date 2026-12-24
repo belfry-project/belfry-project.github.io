@@ -55,6 +55,7 @@
   nav.top .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; color: var(--text); text-decoration: none; margin-right: auto; }
   nav.top .brand img { width: 28px; height: 28px; border-radius: 6px; }
   .cta { margin: 16px 0 0; }
+  .callout { margin: 20px 0 0; padding: 14px 18px; border: 1px solid var(--border); border-left: 5px solid #e9a521; border-radius: 6px; font-size: 1.02rem; }
   footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.88rem; }
 </style>
 </head>
@@ -64,11 +65,15 @@
     <a class="brand" href="./"><img src="docs/assets/belfry.svg" alt="">Belfry</a>
     <a href="docs/">Documentation</a>
     <a href="docs/install/">Install</a>
+    <a href="docs/changes-since-awx/"><strong>What changes</strong></a>
     <a href="docs/migrate/">Migrate from AWX</a>
     <a href="https://github.com/belfry-project">GitHub</a>
   </nav>
   <h1>Belfry vs AWX</h1>
   <p class="lead">What Belfry changes compared with the last AWX release: AWX 24.6.1 and awx-operator 2.19.1, both from July 2024. Every change links to the pull request that made it.</p>
+  <aside class="callout">
+    <strong>Coming from AWX 24.6.1?</strong> Read <a href="docs/changes-since-awx/">What changes compared with AWX 24.6.1</a>: what you gain, what works differently, what is missing (including login and API tokens), and what to do before you move. It has a short summary for the person who decides, and it prints well as a PDF.
+  </aside>
   <p class="lead cta">Running AWX? <a href="docs/migrate/">Migrate to Belfry in place</a>, or read the <a href="docs/">documentation</a>.</p>
 
   <div class="stats">
