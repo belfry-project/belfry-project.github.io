@@ -21,6 +21,37 @@ categories:
     title: An independent project
 
 changes:
+  - category: fixes
+    title: "Security: use role enforced for webhook and instance group credentials"
+    description: >-
+      A user who could edit one job template, workflow job template or instance group
+      could attach any token credential (GitHub, GitLab, Bitbucket) or Kubernetes
+      credential of another organization as webhook credential or instance group
+      credential. Belfry now requires the use role on the credential. Existing
+      assignments are not removed: review them.
+    links:
+      - belfry-project/belfry#120
+
+  - category: fixes
+    title: "Security: operator values are not evaluated as templates (CVE-2026-92982)"
+    description: >-
+      Values of the AWX, AWXBackup, AWXRestore and AWXMeshIngress resources were
+      evaluated as Jinja2 templates in the operator. They are used literally now, so a
+      value with double curly braces is no longer evaluated.
+    links:
+      - belfry-project/belfry-operator#78
+
+  - category: fixes
+    title: "Security: no passwords in the metadata of Secrets"
+    description: >-
+      The operator stored the admin password, secret key and database password in the
+      last-applied-configuration annotation of its Secrets. It creates the Secrets with
+      server-side apply now and removes the annotation on upgrade. If people who may not
+      read Secrets could read their metadata, change the admin and database passwords
+      after the upgrade.
+    links:
+      - belfry-project/belfry-operator#78
+
   - category: features
     title: Single sign-on with Okta, Microsoft Entra ID, OIDC and SAML
     description: >-
