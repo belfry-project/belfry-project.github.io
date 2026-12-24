@@ -54,7 +54,7 @@ Before you migrate, check how your users log in. In AWX {{ awx.version }}, open 
     ```
 
     To create a new local superuser: `awx-manage createsuperuser`. We did not check how LDAP and social login users are stored, so assume the same.
-- Belfry does not use the external login settings. They are not removed, but nothing reads them.
+- The external login settings are deleted during the migration, as described above. Save them first.
 - **If your organization depends on LDAP or single sign-on, wait** until Belfry supports it. Your AWX installation keeps working.
 
 **Namespace and names.** These commands use the namespace `awx` and an `AWX` resource named `awx`, as in the awx-operator documentation. Replace them with yours. List them with:
