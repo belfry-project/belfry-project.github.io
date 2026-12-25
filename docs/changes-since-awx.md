@@ -248,6 +248,7 @@ Belfry runs like AWX on several nodes, and we tested it on three nodes (Belfry 1
 | **Setting a webhook credential needs the use role** on that credential (1.4.0 and newer). Changing the webhook of a job template also needs the use role on its inventory and project, as in AWX. Copying a credential needs it to belong to an organization (only superusers copy one without). | Low | Expect `403` where an organization administrator without use rights was allowed. |
 | **Removed:** the `awx.awx` modules `token` and `application`, the `awx-manage` commands `cleanup_tokens` (now `cleanup_expired_tokens`), `graph_jobs` and `dump_auth_config`, the API paths `/api/v2/applications/` and `/api/v2/users/ID/authorized_tokens/`, and `/api/v2/auth/`. | Medium for scripts | Search your playbooks and cron jobs for them. Since 1.0.0 (tokens return, personal only, in 1.4.0). |
 
+## 6. What is missing
 
 We prefer to say this plainly. "Not planned yet" means: no date and no promise.
 

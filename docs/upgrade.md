@@ -104,7 +104,7 @@ Any 1.x release can be upgraded straight to 1.4.0. Your `AWX` resource needs no 
 **Security fixes first (all 1.x).** What you have to do is in bold.
 
 - **Use role on webhook and instance group credentials.** Before 1.4.0, a user who could edit one job template, workflow job template or instance group could attach a token credential (GitHub, GitLab, Bitbucket) or a Kubernetes credential of another organization to it. Belfry 1.4.0 requires the use role. Existing assignments are not removed: **review the webhook credentials of your templates and the credentials of your instance groups, and rotate tokens that were attached across organizations.**
-- **Values in the custom resources are not evaluated** (CVE-2026-92982). A value with `{{ }}` in an `AWX`, `AWXBackup`, `AWXRestore` or `AWXMeshIngress` resource is used literally now. **Check your resources only if you used templates in them.**
+- **Values in the custom resources are not evaluated** (CVE-2026-92982). A value with double curly braces (a Jinja2 template) in an `AWX`, `AWXBackup`, `AWXRestore` or `AWXMeshIngress` resource is used literally now. **Check your resources only if you used templates in them.**
 - **No passwords in the metadata of Secrets.** Before, the operator wrote the admin password, the secret key and the database password into an annotation of its Secrets. 1.4.0 removes the annotation. **If people who may not read Secrets could read their metadata, change the admin password and the database password after the upgrade.** For the secret key, wait for the documented procedure.
 - **OIDC login is bound to the browser that started it**, and PKCE is always on. Nothing to do. It matters only if you built your own links to the identity provider.
 
