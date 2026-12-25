@@ -155,7 +155,7 @@ changes:
       create_oauth2_token. Users of single sign-on cannot use tokens unless the setting
       ALLOW_OAUTH2_FOR_EXTERNAL_USERS is on. OAuth applications are not part of this.
     links:
-      - belfry-project/belfry#104
+      - belfry-project/belfry#119
       - belfry-project/belfry-ui#33
     urls:
       - title: API tokens
