@@ -20,8 +20,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # renovate: datasource=github-releases depName=aquasecurity/trivy
+  # renovate-attachment: depName=aquasecurity/trivy
   TRIVY_VERSION: v0.76.2
+  TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
 
 jobs:
   scan:
@@ -34,16 +35,14 @@ jobs:
           python-version: "3.14"
 
       - name: Install Trivy
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          # The Trivy releases are immutable: gh checks the download against
-          # GitHub's signed record of the release assets and fails when the file
-          # is not part of the release. Nothing to update by hand with a new version.
+          # Checked against a fixed checksum. Downloaded without a login: the organization
+          # of Trivy refuses API calls with the token of a workflow (IP allow list).
+          # Renovate updates the version and the checksum together.
           dir=$(mktemp -d)
           asset="trivy_${TRIVY_VERSION#v}_Linux-64bit.tar.gz"
-          gh release download "${TRIVY_VERSION}" -R aquasecurity/trivy -p "${asset}" -D "${dir}"
-          gh release verify-asset "${TRIVY_VERSION}" "${dir}/${asset}" -R aquasecurity/trivy
+          curl -fsSL --retry 3 -o "${dir}/${asset}" "https://github.com/aquasecurity/trivy/releases/download/${TRIVY_VERSION}/${asset}"
+          echo "${TRIVY_SHA256}  ${dir}/${asset}" | sha256sum -c -
           tar xzf "${dir}/${asset}" -C /usr/local/bin trivy
           rm -rf "${dir}"
           trivy --version
