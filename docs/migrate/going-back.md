@@ -68,7 +68,7 @@ Belfry has been in use, and may have run jobs. Decide first what you want to kee
     old delete pvc --ignore-not-found postgres-15-awx-postgres-15-0 postgres-18-awx-postgres-18-0
     ```
 
-    Replace `awx` by the name of your resource where it is the resource name. **Check:** `old get awx,pvc,secret` shows the backup PVC (`awx-before-belfry-claim`) and no `awx` resource.
+    Replace `awx` by the name of your resource where it is the resource name. **Check:** `old get awx,pvc,secret` shows the backup PVC (`awx-backup-claim`) and no `awx` resource.
 
 2. Reinstall awx-operator {{ awx.operator_version }}, with the [workaround for the missing kube-rbac-proxy image](in-place-kustomize.md#old-operator-image):
 
