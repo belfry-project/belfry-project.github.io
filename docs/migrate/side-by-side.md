@@ -349,46 +349,30 @@ counts "$OLD_URL" | tee counts-old.txt
 
     **Check:** the wait ends without a timeout. Then restore it into the new place.
 
-    === "Same cluster"
+    The operator works in its own namespace only, so a restore cannot read the backup volume of the old namespace. Copy the backup into a volume of the new place first, also when both are in the same cluster: follow [Backup and restore](../backup-restore.md#copying-a-backup-off-the-cluster) and put the directory into a PVC in `$NEW_NS` named `belfry-copy`. The name of the directory is in the status of the backup:
 
-        ```bash
-        new apply -f - <<EOF
-        apiVersion: awx.ansible.com/v1beta1
-        kind: AWXRestore
-        metadata:
-          name: belfry-copy-1
-        spec:
-          deployment_name: $NEW_NAME
-          backup_pvc: belfry-copy-1-claim
-          backup_pvc_namespace: $OLD_NS
-          backup_dir: $(old get awxbackup belfry-copy-1 -o jsonpath='{.status.backupDirectory}')
-          spec_overrides:
-            task_replicas: 0
-            ingress_type: none
-            service_type: ClusterIP
-        EOF
-        ```
+    ```bash
+    old get awxbackup belfry-copy-1 -o jsonpath='{.status.backupClaim}{"  "}{.status.backupDirectory}{"\n"}'
+    ```
 
-    === "Other cluster"
+    Then restore from that volume:
 
-        Copy the backup volume to the new cluster first, as in [Backup and restore](../backup-restore.md#copying-a-backup-off-the-cluster), into a PVC in `$NEW_NS` named `belfry-copy-1-claim`. Then:
-
-        ```bash
-        new apply -f - <<EOF
-        apiVersion: awx.ansible.com/v1beta1
-        kind: AWXRestore
-        metadata:
-          name: belfry-copy-1
-        spec:
-          deployment_name: $NEW_NAME
-          backup_pvc: belfry-copy-1-claim
-          backup_dir: /backups/<the directory you copied>
-          spec_overrides:
-            task_replicas: 0
-            ingress_type: none
-            service_type: ClusterIP
-        EOF
-        ```
+    ```bash
+    new apply -f - <<EOF
+    apiVersion: awx.ansible.com/v1beta1
+    kind: AWXRestore
+    metadata:
+      name: belfry-copy-1
+    spec:
+      deployment_name: $NEW_NAME
+      backup_pvc: belfry-copy
+      backup_dir: $(old get awxbackup belfry-copy-1 -o jsonpath='{.status.backupDirectory}')
+      spec_overrides:
+        task_replicas: 0
+        ingress_type: none
+        service_type: ClusterIP
+    EOF
+    ```
 
     ```bash
     new wait awxrestore/belfry-copy-1 --for=jsonpath='{.status.restoreComplete}'=true --timeout=60m

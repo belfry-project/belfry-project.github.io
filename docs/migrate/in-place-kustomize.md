@@ -44,7 +44,7 @@ old get awxbackup awx-before-belfry -o jsonpath='{.status}{"\n"}'
 
 **Check:** the status shows `backupDirectory` and `backupClaim`. **If the wait times out:** `old logs deployment/awx-operator-controller-manager -c awx-manager --tail=50`. If the operator pod is not running (see [the old operator image](#old-operator-image)), fix that first.
 
-The operator creates the PVC `awx-before-belfry-claim`. Keep the `AWXBackup` and its PVC until you are sure you do not need to go back: deleting the namespace deletes them too. Copy the backup off the cluster too, see [Backup and restore](../backup-restore.md#copying-a-backup-off-the-cluster).
+The backup is on the PVC `awx-backup-claim` (`<name of your AWX resource>-backup-claim`; the status shows it as `backupClaim`). Keep the `AWXBackup` and its PVC until you are sure you do not need to go back: deleting the namespace deletes them too. Copy the backup off the cluster too, see [Backup and restore](../backup-restore.md#copying-a-backup-off-the-cluster).
 
 ## 3. External database: stop AWX and take a snapshot { #external-database }
 
