@@ -26,7 +26,7 @@ Only by restoring the backup you took before migrating, with awx-operator. See [
 
 SAML and OIDC: yes, since Belfry 1.4.0. Belfry supports Okta, Microsoft Entra ID (with or without a client secret), generic OpenID Connect providers and SAML, next to local users. See [Single sign-on](sso.md). Generic OIDC is not tested with Google yet.
 
-LDAP, RADIUS, TACACS+ and GitHub login existed in AWX {{ awx.version }}, but were removed from AWX's development branch afterwards, so Belfry does not have them, and has no date for them. If you depend on LDAP, think about moving to OIDC or SAML at your identity provider. Belfry 1.4.0 keeps your old login settings when you migrate (it does not use or show them), and does not import them: you set up the new login methods by hand. See [Migrating](migrate.md#login-methods).
+LDAP, RADIUS, TACACS+ and GitHub login existed in AWX {{ awx.version }}, but were removed from AWX's development branch afterwards, and Belfry leaves them out on purpose, in favour of OIDC (Okta, Entra ID and others) and SAML. If you depend on LDAP, move to OIDC or SAML at your identity provider. Belfry 1.4.0 keeps your old login settings when you migrate (it does not use or show them), and does not import them: you set up the new login methods by hand. See [Migrating](migrate.md#login-methods).
 
 ## Does Belfry have API tokens?
 

@@ -2,7 +2,7 @@
 
 Belfry {{ release.version }} lets people log in with Okta, Microsoft Entra ID, any other OpenID Connect (OIDC) provider, or SAML. Local users with a password keep working next to it, so you always have a way in when the identity provider is down.
 
-Single sign-on is new in Belfry 1.4.0. AWX {{ awx.version }} had more login types. What Belfry has and has not brought back is in [What changes compared with AWX {{ awx.version }}](changes-since-awx.md#3-login-and-api-tokens). LDAP, RADIUS, TACACS+ and GitHub login are not part of Belfry yet.
+Single sign-on is new in Belfry 1.4.0. AWX {{ awx.version }} had more login types. What Belfry has and has not brought back is in [What changes compared with AWX {{ awx.version }}](changes-since-awx.md#3-login-and-api-tokens). LDAP, RADIUS, TACACS+ and GitHub login are left out on purpose, in favour of OIDC and SAML.
 
 !!! note "What we tested"
     The OIDC and SAML code is tested with a test provider and with Keycloak. The steps for Okta and Entra ID below follow the vendors' documentation. Menu names at the vendors change from time to time: if a name differs, use the vendor's own documentation for the same step, and tell us if this page needs a correction.
