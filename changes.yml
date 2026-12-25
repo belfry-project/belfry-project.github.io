@@ -22,6 +22,266 @@ categories:
 
 changes:
   - category: fixes
+    title: The login page does not stay empty until a reload
+    description: >-
+      On a first visit, the login page could stay empty until the browser page was reloaded
+      (about 1 in 10 first visits in our test of 1.4.0). It shows the login form now.
+    links:
+      - belfry-project/belfry-ui#39
+
+  - category: fixes
+    title: Passwords with a double quote or a backslash no longer keep the pods from starting
+    description: >-
+      A database password, LDAP bind password or websocket secret that held a double quote
+      or a backslash made the settings file of the pods invalid, so the pods did not start.
+      The values are written safely now.
+    links:
+      - belfry-project/belfry-operator#87
+
+  - category: fixes
+    title: Backups work on Azure Disk and other volumes that belong to root
+    description: >-
+      The management pod of a backup runs as the postgres user and could not write to such a
+      volume, so an AWXBackup failed with "Permission denied". Azure Disk is the default
+      storage class of AKS.
+    links:
+      - belfry-project/belfry-operator#89
+
+  - category: fixes
+    title: Restore into an external database works when the namespace has only instances with a managed database
+    description: >-
+      The restore failed with connection refused, because no network policy let the
+      management pod reach the database. The management pod of a backup or restore has its
+      own network policy now.
+    links:
+      - belfry-project/belfry-operator#86
+
+  - category: fixes
+    title: Deleting an AWXMeshIngress does not hang when its instance is already gone
+    description: >-
+      The deletion waited for a task pod that no longer existed. It ends now.
+    links:
+      - belfry-project/belfry-operator#86
+
+  - category: fixes
+    title: "Security: stricter rules for the test of an external credential"
+    description: >-
+      A user with only the use role on an external credential (HashiCorp Vault, Key Vault,
+      CyberArk and others) could get its stored secret. Without the right to change the
+      credential, only the metadata can differ now in a test. With it, stored secrets are used only while the connection
+      fields are unchanged. The test shows the status code of an error answer, not its body.
+      If people you do not fully trust had the use role on such credentials, rotate the
+      stored secrets.
+    links:
+      - belfry-project/belfry#133
+
+  - category: fixes
+    title: "Security: lookups with the identity of the Belfry pod need an allowed address"
+    description: >-
+      HashiCorp Vault with Kubernetes authentication and Azure Key Vault with a managed
+      identity use the identity of the Belfry pod. These lookups now work only for the
+      addresses in the new setting CREDENTIAL_LOOKUP_AMBIENT_AUTH_ALLOW_LIST, which is empty
+      by default. The command awx-manage
+      list_ambient_credentials lists the credentials that need an entry.
+    links:
+      - belfry-project/belfry#133
+
+  - category: fixes
+    title: "Security: single sign-on maps refuse and take back rights reliably"
+    description: >-
+      A login method with an allow map let users in who matched no map when revoke was off,
+      which is the default of the API. An is_superuser map without revoke never took the
+      right away again. A login method with enabled allow maps now refuses a user who
+      matches none, and a login method with enabled is_superuser maps removes the superuser
+      flag from a user for whom none applies. Use one allow map with has_or for several
+      groups.
+    links:
+      - belfry-project/belfry#133
+
+  - category: fixes
+    title: "Security: live output needs read access"
+    description: >-
+      The live output of project updates, inventory updates and system jobs is only sent to
+      users who may read them.
+    links:
+      - belfry-project/belfry#133
+
+  - category: fixes
+    title: "Security: results of a job are checked before they are saved"
+    description: >-
+      Every file and link that a job sends back must stay inside the directory of that job.
+    links:
+      - belfry-project/belfry#133
+
+  - category: fixes
+    title: "Security: fact cache takes host names and times from the control node"
+    description: >-
+      The list of host names and the reference time came from a file that the job could
+      rewrite, so a job could store the content of a JSON file of the task pod as the facts
+      of a host. They are taken from the control node now, and every path is checked.
+    links:
+      - belfry-project/belfry#133
+
+  - category: fixes
+    title: "Security: copy and bulk launch need the use role on instance groups"
+    description: >-
+      Copying a job template or an inventory, and bulk launch, need the use role on the
+      instance groups.
+    links:
+      - belfry-project/belfry#133
+
+  - category: fixes
+    title: "Security: smaller fixes in the API"
+    description: >-
+      The scheduler debug pages under /api/debug/ are only mounted in development mode (they
+      needed no login). The client address uses the entry that the nearest proxy appended to
+      X-Forwarded-For (setting TRUSTED_PROXY_HOPS). Notification URLs in the shared address
+      space 100.64.0.0/10 are refused unless listed. Facts of a constructed inventory host
+      need read access to the input host. Fact filters with huge numbers no longer break
+      smart inventories. Direct playbook runs and bulk host delete do not reveal whether an
+      object exists. A policy that denies without a violation list stops the job. The HTML
+      view of job output does not turn terminal hyperlink sequences into links.
+    links:
+      - belfry-project/belfry#133
+
+  - category: features
+    title: Optional maximum age for sessions
+    description: >-
+      The setting SESSION_ABSOLUTE_AGE ends a session after that many seconds, however often
+      it is used. It is off by default. The activity stream entry of a token now records how
+      the request that created it was authenticated.
+    links:
+      - belfry-project/belfry#133
+
+  - category: fixes
+    title: "Security: login page opens only addresses on this site"
+    description: >-
+      The address in ?next= on the login page was opened after a login, also when it was a
+      javascript: or foreign address. Only addresses on the same site are opened now.
+    links:
+      - belfry-project/belfry-ui#39
+
+  - category: fixes
+    title: "Security: the operator checks the values of its resources"
+    description: >-
+      The values of backup, restore and mesh ingress resources are checked, and invalid values
+      are refused with a message. A restore reads the files of a backup as data and checks the
+      Secrets in them. The database password is given to the management pod as a file.
+    links:
+      - belfry-project/belfry-operator#87
+
+  - category: fixes
+    title: "Security: dependency updates"
+    description: >-
+      idna, multidict, opentelemetry, PyNaCl, autobahn and filelock in the application,
+      i18next in the web UI and dnspython in the Helm chart are updated to versions with
+      security fixes.
+    links:
+      - belfry-project/belfry#131
+
+  - category: build
+    title: Pinned build inputs and a stricter way to verify images
+    description: >-
+      Third-party actions are pinned to commit SHAs, the Helm chart and the install manifest
+      get an attestation, development image tags can no longer be published under a release
+      version, and the page on verifying images has commands that check repository, workflow
+      and tag.
+
+  - category: fixes
+    title: IRC notifications with SSL work again
+    description: >-
+      The IRC notification type with SSL Connection failed since Python 3.12. The
+      certificate of the server is not checked, as before.
+    links:
+      - belfry-project/belfry#129
+
+  - category: fixes
+    title: A job that ends while the database is not available keeps its real result
+    description: >-
+      The job keeps the status that the worker reported, and its explanation says that the
+      database was not available. The last lines of the output and the host summary are kept as well. Job events are kept for up to 30 minutes (JOB_EVENT_DB_OUTAGE_TOLERANCE) and saved when
+      the database is back.
+    links:
+      - belfry-project/belfry#130
+      - belfry-project/belfry#133
+
+  - category: fixes
+    title: No error 500 right after an installation or restart
+    description: >-
+      When no task instance is ready yet, background work goes to a registered instance, and
+      the periodic task manager continues once an instance is ready. Creating a host or a
+      project no longer fails with No task instances are READY and Enabled.
+    links:
+      - belfry-project/belfry#129
+
+  - category: fixes
+    title: regenerate_secret_key also re-encrypts archived OAuth applications
+    description: >-
+      The client secrets of OAuth applications that were archived when migrating from AWX
+      are re-encrypted, and login methods that are skipped are named in a warning.
+    links:
+      - belfry-project/belfry#129
+
+  - category: fixes
+    title: SAML login asks for a persistent NameID
+    description: >-
+      Without UID_ATTRIBUTE, the SAML login request asks for a persistent NameID.
+    links:
+      - belfry-project/belfry#129
+
+  - category: fixes
+    title: A restore right after the instance was deleted starts at once
+    description: >-
+      The other long waits of the operator (migration Job, the check for pending migrations,
+      old pods, the database pod) also end when the AWX resource of their run is gone, so
+      the run of a new resource with the same name does not wait up to 20 minutes.
+    links:
+      - belfry-project/belfry-operator#84
+
+  - category: features
+    title: Set and order Galaxy credentials in the organization form
+    description: >-
+      The web UI can select the Galaxy credentials of an organization and put them in order
+      when you create or edit it. Saving an organization without touching this field never
+      changes the order.
+    links:
+      - belfry-project/belfry-ui#38
+
+  - category: features
+    title: AWS SNS notifications in the web UI
+    description: >-
+      The notifier form has the AWS SNS type: region, access key ID, secret access key,
+      session token and topic ARN. Only the topic ARN is required. The secrets are hidden
+      and kept when you edit the notifier.
+    links:
+      - belfry-project/belfry-ui#38
+
+  - category: features
+    title: Branch, tag or commit for an inventory source from a project
+    description: >-
+      An inventory source from a project has a field Source control branch, shown only when
+      the project allows overriding the branch.
+    links:
+      - belfry-project/belfry-ui#38
+
+  - category: features
+    title: Teams tab on the organization page
+    description: >-
+      The organization page has a Teams tab with the teams of the organization. The tab
+      Teams Access with the roles stays.
+    links:
+      - belfry-project/belfry-ui#38
+
+  - category: independence
+    title: No Automation Calculator in the Analytics menu
+    description: >-
+      The Automation Calculator report needs Red Hat Automation Analytics and does nothing
+      without a Red Hat subscription, so Belfry does not show it. Host Metrics and
+      Subscription Usage stay.
+    links:
+      - belfry-project/belfry-ui#38
+
+  - category: fixes
     title: "Security: use role enforced for webhook and instance group credentials"
     description: >-
       A user who could edit one job template, workflow job template or instance group

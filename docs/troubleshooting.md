@@ -71,7 +71,7 @@ ValueError: No task instances are READY and Enabled.
 
 The web pod hands work to a task pod, and there is none that is ready and enabled. Two common situations:
 
-- **Right after an install or upgrade**, the web pod is up before the task pod has registered its instance. It goes away by itself after some seconds (22 seconds in one test run). Wait until `/api/v2/ping/` shows an instance with a capacity above 0, see [Create the `AWX` resource](install.md#2-create-the-awx-resource).
+- **Right after an install or upgrade**, the web pod is up before the task pod has registered its instance. In 1.4.0 and older, creating a host or a project could fail with this error. Since 1.4.1, the work is addressed to a registered instance, and the periodic task manager continues once an instance is ready. In older versions it goes away by itself after some seconds (22 seconds in one test run). Wait until `/api/v2/ping/` shows an instance with a capacity above 0, see [Create the `AWX` resource](install.md#2-create-the-awx-resource).
 - **It lasts.** Check that the task pod runs and is ready, and read its log (`awx-task`). List the instances:
 
 ```bash
@@ -106,7 +106,15 @@ A pending job has not started yet. Check in this order:
 
     It prints `Password updated`.
 - **Single sign-on** (OIDC and SAML) and **API tokens** exist from Belfry 1.4.0. A failed single sign-on login returns to `/?auth_failed=<code>`: see the [error codes](sso.md#troubleshooting). Belfry 1.0.0 to 1.3.3 allow only local users with a password, and scripts use a username and password. LDAP, RADIUS and TACACS+ are not supported. Users that came from external login in AWX need a link to a login method (see [Linking migrated users](sso.md#linking)) or a local password, see [Migrating](migrate.md#login-methods).
+- **A login is refused with `access_denied` after the upgrade to 1.4.1.** The login method has `allow` maps and the user matches none of them. See [Groups and rights: maps](sso.md#allow-maps).
+- **A session ends after some hours.** The setting `SESSION_ABSOLUTE_AGE` is set. See [Security settings](security.md#settings).
 - **Secure cookies.** With `csrf_cookie_secure: true` or `session_cookie_secure: true`, the browser sends the cookies only over HTTPS. A login through plain HTTP, for example on a NodePort, then fails. Use HTTPS, or turn the settings off for the test.
+
+## A lookup or a credential test is refused
+
+A job or a credential test of an external credential fails with a message like "This lookup would authenticate with the Kubernetes service account token of the Belfry pod at https://vault.example.com:8200. That is only allowed for addresses listed in the setting CREDENTIAL_LOOKUP_AMBIENT_AUTH_ALLOW_LIST". This is a rule of 1.4.1. Either add the address to the list (Settings, System) after you checked that it is your own server, or change the credential to use a token, user name and password or AppRole. `awx-manage list_ambient_credentials` lists the credentials that are affected. See [Security settings](security.md#ambient-identity).
+
+A test that says "The connection settings (...) differ from the saved ones, so the saved secrets are not used" needs the secret fields entered again, because the URL or another connection field was changed.
 
 ## What to include in a bug report
 

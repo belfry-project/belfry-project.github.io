@@ -34,6 +34,14 @@ Yes, since Belfry 1.4.0: [API tokens](api-tokens.md). Personal access tokens of 
 
 The status of each login method and of API tokens is in [What changes compared with AWX {{ awx.version }}](changes-since-awx.md#3-login-and-api-tokens).
 
+## Which version fixes the security problems that Belfry found in itself?
+
+Belfry 1.4.1. We recommend it to everyone. The page [Upgrading to 1.4.1](upgrade.md#upgrade-141) says what to do before and after. The 1.4.0 fixes are in [Upgrading to 1.4.0](upgrade.md#upgrade-140).
+
+## Why does my Vault lookup fail since 1.4.1?
+
+A lookup that uses the identity of the Belfry pod (Vault with a Kubernetes role, Azure Key Vault without client credentials) is only made for addresses that an administrator lists in `CREDENTIAL_LOOKUP_AMBIENT_AUTH_ALLOW_LIST`. See [Security settings](security.md#ambient-identity) and [Troubleshooting](troubleshooting.md#a-lookup-or-a-credential-test-is-refused).
+
 ## Does Belfry work without Kubernetes?
 
 Like AWX, Belfry is only supported on Kubernetes, with the operator. The `docker-compose` environment is for development only, see [Contributing](contributing.md).

@@ -13,7 +13,7 @@ It answers five questions:
 !!! abstract "For the decision maker"
     - **What it brings:** current, supported software, two years of fixes, signed and scanned images, new API and UI features. Your playbooks, API paths and `AWX` resource stay the same.
     - **Main risks:** a newer ansible-core ({{ release.ansible_core }}) can change playbook behaviour, the managed database is copied to PostgreSQL 18 with downtime, and some login methods are missing.
-    - **When to move:** use 1.4.0 or newer (1.3.3 is the minimum). It has single sign-on (OIDC, Okta, Entra ID, SAML) and API tokens, and it keeps your old login settings and tokens when you migrate. LDAP, RADIUS and TACACS+ login are not planned: move those users to OIDC or SAML first.
+    - **When to move:** use 1.4.1 or newer (1.3.3 is the minimum, 1.4.0 is the first one with single sign-on). It has single sign-on (OIDC, Okta, Entra ID, SAML) and API tokens, and it keeps your old login settings and tokens when you migrate. LDAP, RADIUS and TACACS+ login are not planned: move those users to OIDC or SAML first.
     - **How to go back:** for production, move side by side on a copy of the database and leave the old AWX untouched. Going back is then switching back to it.
 
 !!! info "Version status"
@@ -23,7 +23,7 @@ It answers five questions:
     - **Coming in X**: finished or nearly finished, not released yet.
     - **Not planned yet**: we have no date and make no promise.
 
-    The labels are set in one place in the site configuration, so they are easy to update when a release ships. Version 1.3.3 brought back credential types, password rules and the auditor role. Version 1.4.0 brings the login methods, API tokens and login screens, keeps your old login settings and tokens when you migrate, and ends jobs that were left running after a database outage.
+    The labels are set in one place in the site configuration, so they are easy to update when a release ships. Version 1.3.3 brought back credential types, password rules and the auditor role. Version 1.4.0 brings the login methods, API tokens and login screens, keeps your old login settings and tokens when you migrate, and ends jobs that were left running after a database outage. Version 1.4.1 fixes security problems (see [section 5.9](#security-rules)), closes the gaps of the web UI and fixes the known problems of 1.4.0.
 
     Words in *italics* are explained the first time they appear.
 
@@ -197,12 +197,11 @@ Belfry's UI is not a port of the AWX {{ awx.version }} UI. It is the newer Patte
 
 | What changes | Effect | Status |
 |---|---|---|
-| Organization form: **Galaxy credentials** cannot be set or ordered in the UI (use the API). | Medium if your projects use private Galaxy or Hub servers | {{ status.ui_galaxy }} |
-| Notifications: **AWS SNS** type is missing in the UI (the API has it). | Medium for SNS users | {{ status.ui_sns }} |
-| Inventory source from a project: the **branch, tag or commit** field is not in the form. | Low | Not planned yet |
-| Organization **Teams tab** shows team role assignments, not a member list. The Teams list filters by organization. | Low | Not planned yet |
+| **Automation Calculator** is not in the Analytics menu. In AWX it opens a report of Red Hat Automation Analytics, which needs a Red Hat subscription and does nothing without it. Host Metrics and Subscription Usage stay. | Low | {{ status.now_141 }} |
 | Home page is an **Overview** with cards and charts, not the old dashboard. | None | - |
-| A menu entry for an automation analytics report needs a Red Hat subscription and does nothing without it. | Low | Not planned yet |
+| The organization tab **Teams Access** shows role assignments, as the old tab did. The tab **Teams** shows the teams of the organization. | None | {{ status.now_141 }} |
+
+Gaps of Belfry 1.4.0 that 1.4.1 closes, so that the UI does what the AWX {{ awx.version }} UI does: **Galaxy credentials** can be set and ordered in the organization form ({{ status.ui_galaxy }}), the notifier form has the **AWS SNS** type ({{ status.ui_sns }}), the form of an inventory source from a project has the **branch, tag or commit** field ({{ status.ui_branch }}), and organizations have a **Teams** tab ({{ status.ui_teams }}). In 1.4.0 and older, use the API for the first and third.
 
 ### 5.5 Kubernetes operator and Helm chart
 
@@ -220,7 +219,7 @@ Belfry's UI is not a port of the AWX {{ awx.version }} UI. It is the newer Patte
 | **An upgrade with an external database stops the old pods before the database migration** (1.4.0 and newer). The AWX operator let them run on a database that was being changed. | Medium: Belfry is unavailable during the migration | Plan a maintenance window. See [upgrading](upgrade.md#upgrade-140). |
 | **Your data is harder to delete by accident** (1.4.0 and newer). `helm uninstall` keeps the `AWX` resource and its secrets, and Argo CD does not prune the CRDs. | Low | To remove everything on purpose, see [Uninstall](uninstall.md). |
 | **No passwords in the metadata of Secrets** (1.4.0 and newer). The AWX operator also wrote the admin password, the secret key and the database password into an annotation of its Secrets. | Low | If people could read that metadata in AWX, change the admin and database passwords after the move. |
-| **A restore directly after you delete an instance can wait about 20 minutes** before it starts. It then completes by itself. Known problem in 1.4.0, planned for 1.4.1. | Low | Wait, or restart the operator. |
+| **A restore directly after you delete an instance** could wait about 20 minutes before it started (1.4.0 and older). Fixed in 1.4.1: the waits of the old run end when its `AWX` resource is gone. | Low | On 1.4.0 and older, wait, or restart the operator. |
 | **No OperatorHub (OLM) bundle** is published. | Low | Use kustomize or Helm. |
 
 ### 5.6 High availability and long database outages
@@ -231,14 +230,14 @@ Belfry runs like AWX on several nodes, and we tested it on three nodes (Belfry 1
 |---|---|
 | **No downtime when a node fails, if the ingress runs on several nodes.** Clients that used the other nodes saw no failed request. Jobs that ran on the lost node ended as `error` or `failed` after 2 to 8 minutes. None stayed running. Single-node ingress (the k3s default is one Traefik pod) caused 6 minutes of downtime. | Run your ingress controller and cluster DNS with replicas on several nodes. Spread the web and task pods over nodes. |
 | **The built-in (managed) database is a single point of failure.** If its node is lost, the whole UI and API are down until the node returns. | For production use an external, highly available PostgreSQL (see [planning](planning.md)). Back up regularly. |
-| **After a long database outage, jobs could stay "running"** for up to an hour in Belfry 1.0.0 to 1.3.3, and could not be canceled. AWX {{ awx.version }} has part of this problem too. Fixed: {{ status.stuck_jobs }}. Jobs now finish with their real result, or end as `error` when their result cannot be recovered. They never become `successful` by mistake. Known problem in 1.4.0, planned for 1.4.1: a job that ends while the database is away can show `error` although it succeeded. | On older versions, restart the task pod that controls the job. The reaper then marks the job as failed. |
+| **After a long database outage, jobs could stay "running"** for up to an hour in Belfry 1.0.0 to 1.3.3, and could not be canceled. AWX {{ awx.version }} has part of this problem too. Fixed: {{ status.stuck_jobs }}. Jobs now finish with their real result, or end as `error` when their result cannot be recovered. They never become `successful` by mistake. In 1.4.0 a job that ended while the database was away could show `error` although it succeeded. Fixed in 1.4.1: the job keeps the status that the worker reported, and its explanation says that the database was not available. The last lines of the output and the host summary are kept too. Job events are kept for up to 30 minutes (`JOB_EVENT_DB_OUTAGE_TOLERANCE`) and saved when the database is back. | On older versions, restart the task pod that controls the job. The reaper then marks the job as failed. |
 
 
 ### 5.7 Outgoing connections and certificates
 
 | What changes | Effect | What to do |
 |---|---|---|
-| **Notifications to internal addresses are refused** (Belfry 1.0.0 and newer). Webhook, Mattermost, Rocket.Chat and Grafana notifications are not sent to a host that resolves to a private, loopback or reserved address, or that does not resolve. Link-local addresses (169.254.0.0/16, fe80::/10) are always refused. AWX {{ awx.version }} sent to any address. The other notification types, the status callbacks of webhook templates, external secret lookups and AWS SNS are not checked. | **High** if you notify internal services | Before you switch, list the destinations, and right after it set the setting `NOTIFICATION_IP_ALLOW_LIST` (Settings, System, Notification Connections Allowed List). Send a test notification. See [Migrating](migrate.md#before-switch). |
+| **Notifications to internal addresses are refused** (Belfry 1.0.0 and newer). Webhook, Mattermost, Rocket.Chat and Grafana notifications are not sent to a host that resolves to a private, loopback or reserved address, or that does not resolve. Link-local addresses (169.254.0.0/16, fe80::/10) are always refused. AWX {{ awx.version }} sent to any address. Since 1.4.1, every address that is not public is refused, including the shared address space `100.64.0.0/10`. The other notification types, the status callbacks of webhook templates and AWS SNS are not checked. IRC and e-mail servers are not checked either. | **High** if you notify internal services | Before you switch, list the destinations, and right after it set the setting `NOTIFICATION_IP_ALLOW_LIST` (Settings, System, Notification Connections Allowed List). Send a test notification. See [Migrating](migrate.md#before-switch). |
 | **Mattermost, Rocket.Chat and Grafana notifications do not follow redirects.** A webhook still follows 301 and 307, and checks each target against the list. | Low | If a destination answers with a redirect, use its final address. |
 | **Company certificate authorities are checked strictly.** Python 3.13 and newer refuse a CA certificate without the `keyUsage` extension, or without a subject key identifier. AWX {{ awx.version }} accepted them. | **Medium to high** if you use an internal CA | Check the CA with `openssl x509 -in ca.crt -noout -ext keyUsage,basicConstraints,subjectKeyIdentifier`, and issue it again if needed. See [Migrating](migrate.md#before-switch). Tested: notifications and login providers fail; project syncs over https still work; credential lookups probably fail like notifications (not tested); the PostgreSQL connection (libpq) was not tested. |
 
@@ -247,12 +246,27 @@ Belfry runs like AWX on several nodes, and we tested it on three nodes (Belfry 1
 | What changes | Effect | What to do |
 |---|---|---|
 | **Web requests were cut after 10 seconds in Belfry 1.0.0 to 1.3.3** (AWX {{ awx.version }} allowed 120 seconds). Slow API calls (very large lists, imports, bulk actions) failed with `503 Service Unavailable`. Fixed in 1.4.0: a request may take 120 seconds again. | **High** for slow API clients on 1.0.0 to 1.3.3 | Upgrade to 1.4.0. With the annotation `aap.ansible.io/client-request-timeout` on the `AWX` resource you can change the limit (it is the limit itself). The ingress controller has a limit of its own, often 60 seconds: raise it too if you need longer requests. |
-| **IRC notifications with "SSL Connection" fail.** The code uses `ssl.wrap_socket`, which Python 3.12 and newer no longer have. A bug, not a rule. Known problem in 1.0.0 to 1.4.0, planned for 1.4.1. | Medium for IRC users | Use a notification type other than IRC with SSL until 1.4.1. |
+| **IRC notifications with "SSL Connection" fail.** The code uses `ssl.wrap_socket`, which Python 3.12 and newer no longer have. A bug, not a rule. Fixed in 1.4.1. The certificate of the IRC server is not checked, as before. | Low | On 1.0.0 to 1.4.0, use a notification type other than IRC with SSL. |
 | **Inventory source paths may not contain `..`.** Creating or changing one fails with `Enter a path that does not include '..' path segments.` An unchanged value on an existing source stays. | Low | Use paths relative to the project root. Since 1.0.0. |
 | **Schedules need a positive `INTERVAL`.** A rule with `INTERVAL=0` fails with `INTERVAL must be a positive integer`. | Low | Fix the rule. Since 1.0.0. |
 | **Container group pod specs cannot turn on the service account token.** `automountServiceAccountToken: true` fails with `automountServiceAccountToken is not allowed for security reasons`. | Low | Remove it. Since 1.0.0. |
 | **Setting a webhook credential needs the use role** on that credential (1.4.0 and newer). Changing the webhook of a job template also needs the use role on its inventory and project, as in AWX. Copying a credential needs it to belong to an organization (only superusers copy one without). | Low | Expect `403` where an organization administrator without use rights was allowed. |
 | **Removed:** the `awx.awx` modules `token` and `application`, the `awx-manage` commands `cleanup_tokens` (now `cleanup_expired_tokens`), `graph_jobs` and `dump_auth_config`, the API paths `/api/v2/applications/` and `/api/v2/users/ID/authorized_tokens/`, and `/api/v2/auth/`. | Medium for scripts | Search your playbooks and cron jobs for them. Since 1.0.0 (tokens return, personal only, in 1.4.0). |
+
+### 5.9 Checks that Belfry makes { #security-rules }
+
+Belfry 1.4.1 has stricter checks of permissions, credentials and backups. They can change what people see. Read [Upgrading to 1.4.1](upgrade.md#upgrade-141) also when you come from AWX.
+
+**Do you use HashiCorp Vault with Kubernetes authentication, or Azure Key Vault with a managed identity?** After the move, add the address of the server to the setting `CREDENTIAL_LOOKUP_AMBIENT_AUTH_ALLOW_LIST`. Until then these lookups are refused. See [Security settings](security.md#ambient-identity).
+
+| What changes | Effect | What to do |
+|---|---|---|
+| **Single sign-on: an `allow` map refuses users who match none, and `is_superuser` maps take the flag away.** Also with `revoke: false`. | Medium | See [maps](sso.md#maps). {{ status.now_141 }} |
+| **The client address is the entry that the nearest proxy appended** to `X-Forwarded-For` (`TRUSTED_PROXY_HOPS`, default `1`). Belfry 1.0.0 to 1.4.0 used the first entry, which a client can forge. | Low | With two proxies in a row, set `2`. {{ status.now_141 }} |
+| **Sessions can have a maximum age** (`SESSION_ABSOLUTE_AGE`, off by default). | Low | Set it if your rules ask for it. {{ status.now_141 }} |
+| **The `/api/debug/` pages need development mode.** They were open to everybody in 1.0.0 to 1.4.0. | Low | Nothing. {{ status.now_141 }} |
+
+Known limits of 1.4.1, with advice: the service account of the instance can read Secrets by name and create pods and is mounted in the web and task pods; the cookies are not `Secure` by default in the operator; the editing rights of the `AWX`, `AWXBackup`, `AWXRestore` and `AWXMeshIngress` resources are administrator rights of the namespace; there is no lock-out after failed logins. See [Security](security.md#hardening-notes).
 
 ## 6. What is missing
 
@@ -295,6 +309,7 @@ A short list. The [migration guide](migrate.md) has the detail, the commands and
 
 - [ ] Log in as `admin` and as an ordinary local user. Compare the object counts.
 - [ ] Run a project sync and a job that uses a credential. Send a test notification.
+- [ ] If you use Vault with a Kubernetes role or Azure Key Vault without client credentials: run `awx-manage list_ambient_credentials` and fill `CREDENTIAL_LOOKUP_AMBIENT_AUTH_ALLOW_LIST` ([Security settings](security.md#ambient-identity)).
 - [ ] Set up single sign-on ([Single sign-on](sso.md)) and link the migrated users, or give a local password to users who used LDAP, RADIUS or TACACS+, because these login methods do not come back.
 - [ ] Check that scripts with AWX tokens still work after the migration (personal tokens are imported), and move automation to tokens of a local service account ([API tokens](api-tokens.md#service-accounts)).
 - [ ] After single sign-on is available: create a login method, test it with one person, and only then tell everyone. Keep one local administrator.

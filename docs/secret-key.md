@@ -80,4 +80,4 @@ Re-encrypted: credentials, notification templates, the start arguments of jobs, 
 
 Not touched, because they do not depend on the key: API tokens (stored as a hash), passwords of users (hashed), the Secrets of the operator (database and admin password, receptor certificates). A leaked database password or admin password is changed separately.
 
-Known gaps (reported as bugs, see the issue tracker): the client secrets of OAuth applications archived when migrating from AWX (table `legacy_auth_oauth2application`) are not re-encrypted. They are not used by Belfry, but they cannot be decrypted after a rotation. A login method whose plugin cannot be loaded is skipped.
+The command also re-encrypts the client secrets of OAuth applications that were archived when you migrated from AWX (table `legacy_auth_oauth2application`), since 1.4.1. In 1.4.0 and older, these stayed readable with the old key. A login method whose plugin cannot be loaded is skipped, and the command writes a warning with its name to the error output: enter its secrets again after the rotation.
