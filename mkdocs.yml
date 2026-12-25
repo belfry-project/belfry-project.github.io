@@ -170,7 +170,19 @@ nav:
   - Getting started:
       - Installing on Kubernetes: install.md
       - Planning a production installation: planning.md
-      - Migrating from AWX: migrate.md
+      - Migrating from AWX:
+          - Choose your route: migrate.md
+          - Prepare: migrate/prepare.md
+          - Side by side (recommended): migrate/side-by-side.md
+          - In place with kustomize: migrate/in-place-kustomize.md
+          - In place with Helm: migrate/in-place-helm.md
+          - Provider notes, Azure: migrate/azure.md
+          - A new cluster: migrate/new-cluster.md
+          - Older AWX versions: migrate/older-versions.md
+          - AWX without Kubernetes: migrate/without-kubernetes.md
+          - After the migration: migrate/after.md
+          - Going back to AWX: migrate/going-back.md
+          - Checklist: migrate/checklist.md
   - Operating Belfry:
       - Upgrading Belfry: upgrade.md
       - Backup and restore: backup-restore.md
