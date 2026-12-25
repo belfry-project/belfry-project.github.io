@@ -644,8 +644,8 @@ changes:
     description: >-
       Every published image carries a signed attestation of the repository, commit and
       workflow that built it, and a signed SBOM listing every package in it. Anyone can
-      verify them with "gh attestation verify oci://IMAGE --owner belfry-project". The
-      vulnerability comparison on this page is rescanned daily.
+      verify them with the GitHub CLI; the exact commands, which also check the release tag,
+      are on the page "Verifying images". The vulnerability comparison on this page is rescanned daily.
     links:
       - belfry-project/belfry#24
       - belfry-project/belfry-ee#11
