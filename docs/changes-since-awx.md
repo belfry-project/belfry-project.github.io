@@ -11,10 +11,26 @@ It answers five questions:
 5. Why were some things **rebuilt**? ([section 2](#2-why-belfry-exists-and-why-login-and-tokens-were-rebuilt))
 
 !!! abstract "For the decision maker"
-    - **What it brings:** current, supported software, two years of fixes, signed and scanned images, new API and UI features. Your playbooks, API paths and `AWX` resource stay the same.
-    - **Main risks:** a newer ansible-core ({{ release.ansible_core }}) can change playbook behaviour, the managed database is copied to PostgreSQL 18 with downtime, and some login methods are missing.
-    - **When to move:** use 1.4.1 or newer (1.3.3 is the minimum, 1.4.0 is the first one with single sign-on). It has single sign-on (OIDC, Okta, Entra ID, SAML) and API tokens, and it keeps your old login settings and tokens when you migrate. LDAP, RADIUS and TACACS+ login are not planned: move those users to OIDC or SAML first.
-    - **How to go back:** for production, move side by side on a copy of the database and leave the old AWX untouched. Going back is then switching back to it.
+    **What you gain**
+
+    - Current, supported software: AlmaLinux 10, Python 3.14, Django 5.2, PostgreSQL 18 and ansible-core {{ release.ansible_core }} in the execution environment. AWX {{ awx.version }} runs on versions that have reached end of life.
+    - Two years of fixes that the AWX project never released.
+    - Single sign-on (OIDC, Okta, Microsoft Entra ID, SAML) and API tokens with stricter rules, signed and scanned images, an API explorer, direct playbook launch, fact search, a host overview and policy as code. See [section 4](#4-what-is-new-or-better).
+    - Your playbooks, API paths, the `awx.awx` collection, the `awx` command line tool and the `AWX` resource in Kubernetes stay the same.
+
+    **What can stop you (check these first)**
+
+    - **LDAP, RADIUS, TACACS+ and GitHub login are not in Belfry** and are not planned. Move those users to OIDC or SAML first. OAuth applications and the `awx.awx.token` and `awx.awx.application` modules are missing too ([section 6](#6-what-is-missing)).
+    - **Notifications to internal addresses are refused** until you list the destinations in `NOTIFICATION_IP_ALLOW_LIST`.
+    - **A newer ansible-core and newer collections** ({{ awx.ansible_core }} becomes {{ release.ansible_core }}, 8 collections with a new major version) can change how playbooks behave. Test them ([section 5.1](#51-execution-environment-and-playbooks)).
+    - **An internal certificate authority** that Python 3.13 or newer refuses breaks notifications and login providers ([section 5.7](#57-outgoing-connections-and-certificates)).
+    - **The managed database is copied to PostgreSQL 18, with downtime.** An external database is not touched.
+    - **The web UI is organised differently** and a few AWX screens are missing ([section 5.4](#54-the-web-ui)).
+
+    **What to do**
+
+    - Use **1.4.1 or newer**. Move **side by side** on a copy of the database and leave the old AWX untouched: going back is then switching back to it.
+    - Work through the checklist in [section 7](#7-what-you-have-to-do) and the [migration guide](migrate.md).
 
 !!! info "Version status"
     The latest release is **{{ release.version }}**. Every item on this page has a status label:
@@ -22,21 +38,22 @@ It answers five questions:
     - **Available since X**: you can use it in release X or newer.
     - **Coming in X**: finished or nearly finished, not released yet.
     - **Not planned yet**: we have no date and make no promise.
+    - **Not planned**: left out on purpose.
 
-    The labels are set in one place in the site configuration, so they are easy to update when a release ships. Version 1.3.3 brought back credential types, password rules and the auditor role. Version 1.4.0 brings the login methods, API tokens and login screens, keeps your old login settings and tokens when you migrate, and ends jobs that were left running after a database outage. Version 1.4.1 fixes security problems (see [section 5.9](#security-rules)), closes the gaps of the web UI and fixes the known problems of 1.4.0.
+    The labels are set in one place in the site configuration, so they are easy to update when a release ships. Items without a label come from the upstream development branch that Belfry started from, or were not tied to one release. The minimum version for a migration is 1.3.3. We recommend {{ release.version }}: it has single sign-on, API tokens, the keeping of your old login settings and tokens, and the fixes of the checks in [section 5.9](#security-rules). Problems of older Belfry versions are in [section 5.10](#510-problems-of-older-belfry-versions).
 
     Words in *italics* are explained the first time they appear.
 
 ## 1. In short
 
-- **Same interfaces.** The API paths, the `awx.awx` collection, the `awx` command line tool and the `AWX` resource in Kubernetes stay the same. Most playbooks and scripts keep working.
+- **Same interfaces.** The API paths for jobs, projects, inventories and the like, the `awx.awx` collection, the `awx` command line tool and the `AWX` resource in Kubernetes stay the same. Most playbooks and scripts keep working. About 20 API URLs for tokens, OAuth applications, the old login view and role lists are removed ([section 5.3](#53-api-command-line-and-commands)).
 - **Two ways to move.** In place: you replace awx-operator with belfry-operator on the same `AWX` resource. Side by side: you start Belfry on a copy of the database and leave AWX untouched. **For production we recommend side by side**, because the old AWX stays as your way back. Both are tested against AWX {{ awx.version }}, and your data stays. Test results with a small database: on a test cluster, about 10 minutes from stopping AWX to a working Belfry, and 5 minutes to go back. On Azure Kubernetes Service 1.36 with Azure Database for PostgreSQL 15, copying the database took about 6 minutes and going back just over 2 minutes. Larger databases take longer.
-- **Current software.** AlmaLinux 10, Python 3.14, Django 5.2, PostgreSQL 18, ansible-core {{ release.ansible_core }} in the execution environment. AWX {{ awx.version }} runs on versions that have reached end of life.
-- **Two years of fixes.** Belfry includes the changes made to AWX's development branch after July 2024, which were never released.
-- **New features.** Run a playbook directly from a project, search hosts by facts, a host overview, an API explorer.
+- **Current software.** AlmaLinux 10, Python 3.14, Django 5.2, PostgreSQL 18, Redis 8.10, ansible-core {{ release.ansible_core }} in the execution environment.
+- **Two years of fixes.** Belfry includes the changes made to AWX's development branch after July 2024, which were never released. Many small differences come from this and are listed in section 5.
+- **New features.** Run a playbook directly from a project, search hosts by facts, a host overview, an API explorer, policy as code.
 - **Login and API tokens come back, stricter.** OIDC, Okta, Microsoft Entra ID and SAML login and API tokens: {{ status.oidc }}. See [Single sign-on](sso.md) and [API tokens](api-tokens.md). Belfry 1.0.0 to 1.3.3 have only local username and password login.
 - **Some things are missing.** LDAP, RADIUS, TACACS+ and GitHub login and OAuth applications: {{ status.ldap }}.
-- **Some things work differently.** A newer ansible-core, unique template names, nested teams flattened. Test your playbooks before you move.
+- **Some things work differently.** A newer ansible-core, unique template names, nested teams flattened, a new menu in the web UI, other names of the managed database. Test before you move.
 
 ## 2. Why Belfry exists, and why login and tokens were rebuilt
 
@@ -64,15 +81,16 @@ This section only states facts that you can check in public sources. It does not
 | OpenID Connect (OIDC), generic provider | Yes | Yes | {{ status.oidc }} |
 | Okta | Through generic OIDC or SAML | Yes | {{ status.okta }}: its own login type, checks the issuer |
 | Microsoft Entra ID | "Azure AD" login, one shared tenant endpoint | Yes | {{ status.entra }}: its own login type for **one tenant** ([setup](sso.md#microsoft-entra-id)) |
-| Entra ID **without a client secret** | Yes | No | {{ status.entra_nosecret }}: the web pod proves its identity with a Kubernetes service account token (*workload identity federation*). No secret to store or renew. |
+| Entra ID **without a client secret** | No (the "Azure AD" login needs a key and a secret) | Yes | {{ status.entra_nosecret }}: the web pod proves its identity with a Kubernetes service account token (*workload identity federation*). No secret to store or renew. |
 | SAML | Yes | Yes | {{ status.saml }}: the identity provider's signature is always required |
-| Google | Own Google login | Yes | {{ status.google }} |
+| Google | Own Google login | Only through the generic OIDC login. There is no separate Google type. | {{ status.google }} |
 | GitHub (and GitHub organization or team login) | Yes | No | {{ status.github }}. GitHub login uses OAuth2, not OIDC, so the generic OIDC login does not cover it. |
 | LDAP | Yes | No | {{ status.ldap }} |
 | RADIUS | Yes | No | {{ status.radius }} |
 | TACACS+ | Yes | No | {{ status.tacacs }} |
+| Settings pages of the login methods (`/api/v2/settings/ldap/`, `saml/`, `radius/`, `tacacsplus/`, `oidc/`, `github*/`, `google-oauth2/`) | Yes | No. Login methods are objects under `/api/v2/authenticators/`. | {{ status.oidc }} |
 | Personal API tokens | Yes (`/api/v2/tokens/`) | Yes, see [API tokens](api-tokens.md) | {{ status.tokens }} |
-| `awx login` and the `--conf.token` option of the CLI | Yes | Yes | {{ status.awx_login }} |
+| `awx login` and the `--conf.token` option of the CLI | Yes | Yes. The options `--conf.client_id` and `--conf.client_secret` are gone. | {{ status.awx_login }} |
 | Token in the `awx.awx` collection (`aap_token`, `controller_oauthtoken`) | Yes | Yes | {{ status.tokens }} |
 | Module `awx.awx.token` (create a token in a playbook) | Yes | No | {{ status.token_module }} |
 | OAuth applications (Authorization code flow for other programs) | Yes | No | {{ status.oauth_apps }} |
@@ -93,9 +111,9 @@ Single sign-on and tokens are the doors to your automation. We made the rules st
 | **Groups that are too many (Entra ID).** | If Entra ID does not send the group list because it is too long, the login is refused with a clear message. | Treating it as "no groups" would silently remove the user's roles. |
 | **Signed SAML, always.** | Belfry refuses a SAML response without a valid signature. There is no setting to turn this off. Old, weak signature algorithms are refused. Replayed responses are refused. Login started by the identity provider (IdP-initiated) is not supported; users start the login in Belfry. | An unsigned response can be forged by anyone. |
 | **Tokens are stored only as a fingerprint.** | Belfry keeps a SHA-256 hash of each token, not the token. The token is shown once, when you create it. | A copy of the database does not give out working tokens. |
-| **Tokens expire after one year by default.** | The setting is `API_TOKEN_EXPIRE_SECONDS` and you can change it. Tokens carried over from AWX keep their own expiry. | A token that nobody remembers should stop working one day. |
-| **Scopes are enforced.** | A `read` token can only read: any request that could change something is refused. | As in AWX {{ awx.version }}, but now checked for every endpoint. |
-| **No tokens for single sign-on users by default.** | The setting `ALLOW_OAUTH2_FOR_EXTERNAL_USERS` is off. This is checked every time a token is used. So the token of a user who **later** starts to log in through single sign-on is refused too, unless you turn the setting on. Use a local service account with a token for automation. | A token keeps working after the person is disabled at the provider. As in AWX, the setting is now visible. |
+| **Tokens expire after one year by default.** | The setting is `API_TOKEN_EXPIRE_SECONDS` and you can change it. It replaces the setting `OAUTH2_PROVIDER` of AWX {{ awx.version }}, where the default lifetime of a token was about 1000 years. Tokens carried over from AWX keep their own expiry. | A token that nobody remembers should stop working one day. |
+| **Scopes are enforced.** | A `read` token can only read: any request that could change something is refused. | A read-only token should stay read-only. |
+| **No tokens for single sign-on users by default.** | The setting `ALLOW_OAUTH2_FOR_EXTERNAL_USERS` is off. This is checked every time a token is used. So the token of a user who **later** starts to log in through single sign-on is refused too, unless you turn the setting on. Use a local service account with a token for automation. | A token keeps working after the person is disabled at the provider. |
 | **Only administrators manage login methods.** | The login method endpoints are for superusers only. Secrets are never returned by the API. | The shared library lets any signed-in user read them. |
 
 ### 3.3 What happens to old settings and tokens when you migrate
@@ -107,13 +125,18 @@ The upgrade changes the database. What happens to your login data depends on the
 | LDAP, SAML, OIDC, RADIUS, TACACS+ and social login settings | **Deleted** by the migration. It cannot be reversed. | Kept under a hidden name (`LEGACY_AUTH__...`). The settings API does not show them. Encrypted values stay readable. |
 | Stored LDAP distinguished name of each user, RADIUS, TACACS+ and SAML user links | Deleted | Copied to archive tables first |
 | API tokens | Deleted | Copied to an archive table as a hash only, then imported as working tokens. Holders keep using the same token. Expired tokens and tokens of users that no longer exist are skipped. |
-| OAuth applications | Deleted | Copied to an archive table. They are not usable. |
-| OAuth refresh tokens | Deleted | Not kept |
+| OAuth applications and the tokens that belong to them | Deleted | Copied to an archive table. They are not usable, and tokens of an application are not imported. |
+| OAuth refresh tokens, authorization grants and ID tokens | Deleted | Not kept. The tables are dropped by `awx-manage migrate`. |
+| The general social login settings (`SOCIAL_AUTH_ORGANIZATION_MAP`, `SOCIAL_AUTH_TEAM_MAP`, `SOCIAL_AUTH_USER_FIELDS`, `SOCIAL_AUTH_USERNAME_IS_FULL_EMAIL`) | Deleted or ignored | Stay in the database as rows that nothing reads. Write them down before you migrate if you need them. |
 | User accounts, teams, roles, job history | Kept | Kept |
 
 If you migrate to a version older than 1.4.0, save your login settings first (`GET /api/v2/settings/all/` as an administrator). Secrets show as `$encrypted$`, so get them from your password store. The [migration guide](migrate.md) lists the steps.
 
 Users who logged in with LDAP, RADIUS, TACACS+ or SAML in AWX have no usable password. If they now log in through OIDC or SAML, turn on "Link existing users" for that login method so that they keep their old user ([how](sso.md#linking)). Users of LDAP, RADIUS or TACACS+ need a login through OIDC or SAML, or a local password from an administrator. Without one of these they cannot log in.
+
+**Local login switched off in AWX.** If `DISABLE_LOCAL_AUTH` is on in your AWX, it stays on in Belfry. Belfry then refuses every password login, and the old login settings are archived, so no login method exists yet. Switch it off before the migration, or run `awx-manage enable_local_authentication --enable` in the task pod. Turning the setting on in Belfry needs one enabled login method, and it does not end the tokens of local users.
+
+A login method also needs a correct site address (the Base URL). Belfry refuses to create or enable one while the address is empty, a placeholder, not https or without a host.
 
 ## 4. What is new or better
 
@@ -122,13 +145,16 @@ Users who logged in with LDAP, RADIUS, TACACS+ or SAML in AWX have no usable pas
 | What | Status |
 |---|---|
 | **Run a playbook directly** from a project, without creating a job template first (`POST /api/v2/projects/<id>/launch_playbook/`, module `awx.awx.playbook_launch`, CLI `awx projects launch_playbook`, a "Run playbook" action in the UI). It is a normal job and needs the same permissions as creating a job template. **It is on by default.** Set `ALLOW_DIRECT_PLAYBOOK_LAUNCH` to `false` to turn it off. | {{ status.now_120 }} |
-| **Save a direct run as a job template**, for example to schedule it. | {{ status.now_130 }} |
-| **Search hosts by facts** with operators in `host_filter` and smart inventories: partial text, lists, missing or present facts, number and version comparisons. | {{ status.now_120 }} |
-| **Host overview**: one call (`GET /api/v2/hosts/<id>/overview/`) and one tab in the UI with variables, groups, facts, last job per template and recent jobs. | {{ status.now_120 }} |
-| **API explorer** at `/api/v2/docs/` (Swagger UI) and `/api/v2/docs/redoc/`, served by your own instance. | {{ status.now_120 }} |
+| **Save a direct run as a job template**, for example to schedule it (`POST /api/v2/jobs/<id>/create_job_template/`, module `job_create_template`, CLI `awx jobs create_job_template`, an action on the job page). | {{ status.now_130 }} |
+| **Search hosts by facts** with operators in `host_filter` and smart inventories: partial text, lists, missing or present facts, number and version comparisons. The filter also works on the hosts of an inventory or group. An invalid filter answers `400` instead of `500`. | {{ status.now_120 }} |
+| **Host overview**: one call (`GET /api/v2/hosts/<id>/overview/`, module `host_overview`, CLI `awx hosts overview`) and one tab in the UI with variables, groups, facts, last job per template and recent jobs. | {{ status.now_120 }} |
+| **API explorer** at `/api/v2/docs/` (Swagger UI) and `/api/v2/docs/redoc/`, served by your own instance, for every installation. The OpenAPI 3 schema is at `/api/v2/docs/schema/`. AWX {{ awx.version }} has an explorer only in a development checkout, not in its release images. | {{ status.now_120 }} |
 | **Redesigned browsable API** at `/api/`, with dark mode and collapsible JSON. Responses are unchanged. | {{ status.now_120 }} |
-| **Deprecated endpoints and fields** are marked in the API schema. | {{ status.now_131 }} |
+| **Deprecated endpoints and fields** are marked in the API schema and in response headers (the old role lists, `object_roles/` and `access_list/` endpoints, the dashboard, the `credential` field of inventory sources). | {{ status.now_131 }} |
 | **Fact caching works with newer ansible-core** (2.19 and later), which kept AWX on old versions. | {{ status.now_100 }} |
+| **Policy as code** with Open Policy Agent: the field `opa_query_path` on organizations, inventories and job templates and the settings `OPA_*` (category `policyascode`). There is no field for it in the web UI yet. It comes from the upstream development branch. | Code read, not tested by us |
+| **Smaller API additions:** `?exclude=artifacts,extra_vars` on job lists, relaunch with `job_type`, the webhook service `bitbucket_dc`, the managed credential type `hcp_terraform`, the lookup `github_app_lookup`, two Vault OIDC lookups (off until `FEATURE_OIDC_WORKLOAD_IDENTITY_ENABLED` is on), a feature flags API, the activity stream records role assignments. Job lists and the host list are faster on large installations. | From the upstream development branch, read in code |
+| **Retries in the `awx.awx` collection:** failed calls with HTTP 502 and 503 (and some 500 and 504) are repeated with a growing pause. New options `max_retries` and `retry_backoff_factor`. | Read in code |
 
 ### 4.2 Supply chain and security
 
@@ -137,6 +163,8 @@ Users who logged in with LDAP, RADIUS, TACACS+ or SAML in AWX have no usable pas
 | Signed build provenance and an SBOM (software bill of materials) for every image | No | Yes, {{ status.now_100 }}. See [verifying images](verify-images.md). |
 | Vulnerability scans | Not published | Every release lists its scan result. The comparison page scans the AWX and Belfry images every day. Every week the released images are scanned, and a tracking issue is opened when a critical or high vulnerability has a fix. The `:main` images are rebuilt every week to pick up operating system fixes. Released images are rebuilt only by a new release. A build fails when the image gets new vulnerabilities. |
 | Known vulnerabilities in the main image at release 1.0.0 | 110, of which 6 critical | 0 critical, 0 high |
+| Images and sources | `quay.io` and Ansible Galaxy | `ghcr.io/belfry-project` for amd64 and arm64, GitHub Releases for the `awx.awx` collection and `awxkit`. Allow-list this registry in air-gapped setups. |
+| Network policies | None | The operator creates them ([section 5.5](#55-kubernetes-operator-and-helm-chart)). |
 
 ### 4.3 Supported software
 
@@ -144,7 +172,8 @@ Users who logged in with LDAP, RADIUS, TACACS+ or SAML in AWX have no usable pas
 |---|---|---|---|
 | Base operating system | CentOS Stream 9 | AlmaLinux 10 | {{ status.now_110 }} |
 | Application Python | 3.11 | 3.14 | {{ status.now_110 }} |
-| Django and Django REST framework | Django REST framework 3.15.1 | Django 5.2 (long-term support) and Django REST framework 3.18 | {{ status.now_100 }} |
+| Django and Django REST framework | Django 4.2, Django REST framework 3.15.1 | Django 5.2 (long-term support) and Django REST framework 3.18 | {{ status.now_100 }} |
+| Background task service | The AWX dispatcher (`run_dispatcher`) | The `dispatcherd` library (`awx-manage dispatcherd`) | From the upstream development branch |
 | Managed database | PostgreSQL 15 (operator 2.19.1) | PostgreSQL 18 | {{ status.now_110 }} |
 | Execution environment ansible-core | {{ awx.ansible_core }} | {{ release.ansible_core }} | {{ status.now_100 }} |
 | Redis | 7 | 8.10 | {{ status.now_100 }} |
@@ -154,20 +183,24 @@ The reasons are on the [comparison page](https://belfry-project.github.io/) and 
 
 ## 5. What works differently
 
-Most of these items show up only in some setups. Read the table and mark the rows that apply to you. "Effect" says how much it can matter.
+Most of these items show up only in some setups. Read the table and mark the rows that apply to you. "Effect" says how much it can matter. Where a row says "from the code", we read both sides in the source and did not run it.
 
 ### 5.1 Execution environment and playbooks
 
 | What changes | Effect | What to do |
 |---|---|---|
 | **ansible-core {{ awx.ansible_core }} becomes {{ release.ansible_core }}.** Templating was reworked and old, deprecated features were removed. Newer ansible-core also drops support for very old Python versions on the managed hosts. | High | Test your playbooks on belfry-ee before you migrate. A job template can keep using the old AWX execution environment if it must. |
-| **Python 3.9 becomes 3.14** in the execution environment. Some Python libraries may not have a version for 3.14. The build is green, but each library has not been tested at run time. | Medium | Test jobs that use Kerberos, WinRM or network device libraries. |
+| **Python 3.9 becomes 3.14** in the execution environment. Some Python libraries may not have a version for 3.14. The build is green, but each library has not been tested at run time. The system `python3` of the image is still 3.12 (from the image layers). | Medium | Test jobs that use Kerberos, WinRM or network device libraries. |
 | **Base image: CentOS Stream 9 becomes AlmaLinux 10.** Custom environments built `FROM` the AWX image and using packages that exist only for EL9 break. | Medium | Rebuild custom environments on `belfry-ee` and test. |
-| **Collections are pinned** to exact versions. The same 13 collections are in the image. | Low | Check versions if you rely on a collection's behaviour. |
-| **`awx.awx` collection comes from the Belfry release**, not from Ansible Galaxy. Galaxy only has the 24.6.1 version. It also needs ansible-core 2.15 or newer on the control node. | Medium | Install the collection from the release tarball in your `requirements.yml`. |
+| **Collections have new major versions.** Belfry installs the 12 collections of AWX plus `awx.awx`, and `vmware.vmware` comes with `community.vmware` 7 (14 in total). Eight collections have a new major version, so modules and parameters were renamed or removed: `amazon.aws` 8.0.1 to 12.1.0, `ansible.posix` 1.5.4 to 2.2.2, `ansible.windows` 2.4.0 to 3.9.2, `azure.azcollection` 2.6.0 to 4.2.0, `community.vmware` 4.4.0 to 7.0.0, `kubernetes.core` 4.0.0 to 6.6.0, `kubevirt.core` 1.4.0 to 2.3.0 and `theforeman.foreman` 4.0.0 to 6.0.0. The other four (`google.cloud`, `openstack.cloud`, `ovirt.ovirt`, `redhatinsights.insights`) have minor updates. Versions are pinned. | High for users of these collections | Read the changelogs of the collections you use. Test the playbooks. Or keep the old execution environment for those templates. |
+| **Python libraries in the execution environment moved up.** The VMware SDK `vsphere-automation-sdk` is replaced by `vcf-sdk`, `pyVmomi` goes from 8 to 9, `urllib3` from 1.26 to 2.8, `paramiko` from 3.4 to 5.1, the `kubernetes` library from 30 to 37 and `openstacksdk` from 3 to 4. `uamqp`, `adal` and `pendulum` are gone, `pandas` and `numpy` are new. | Medium for custom modules and scripts that import these libraries | Test scripts that import them. Install what you need in your own execution environment. |
+| **`awx.awx` collection comes from the Belfry release**, not from Ansible Galaxy. Galaxy only has the 24.6.1 version. It needs ansible-core 2.15 or newer on the control node. The execution environment 1.4.1 contains `awx.awx` and `awxkit` 1.3.1: they are pinned when it is built. The `awx` CLI of Belfry needs Python 3.11 or newer (AWX {{ awx.version }}: 3.8 or newer). | Medium | Install the collection from the release tarball in your `requirements.yml`. Install `awxkit` from the release, not from PyPI. |
+| **The default execution environment is a different image.** `quay.io/ansible/awx-ee` becomes `ghcr.io/belfry-project/belfry-ee`. The managed `AWX EE (latest)` points to the Belfry image of the same release and no longer floats to a newer one by itself. An execution environment that you registered with a Quay image keeps that image. The image is larger (about 760 MB compressed against about 450 MB, counted from the layers). | Medium for air-gapped sites, Low otherwise | Allow-list `ghcr.io/belfry-project`. Check which execution environment each template uses. |
 | **Credential variables:** the `AAP_*` names (`AAP_HOSTNAME`, `AAP_USERNAME`, `AAP_PASSWORD`, `AAP_TOKEN`, `AAP_VALIDATE_CERTS`, `AAP_REQUEST_TIMEOUT`) are added to the Red Hat Ansible Automation Platform credential type. The old `CONTROLLER_*` and `TOWER_*` names stay. | None | Nothing. The collection accepts both. |
-| **Registered execution environments keep their image.** An execution environment you registered with a Quay image keeps that image. The managed `AWX EE (latest)` now points to the Belfry image of the same release and no longer floats to a newer one by itself. | Low | Check which execution environment each template uses. |
 | **Jobs with podman (not Kubernetes):** the default job network is now `pasta`. | Low | Install the `passt` package on those hosts. |
+| **Survey questions that are not required, have an empty default and are not answered** are no longer passed to the job as a variable with an empty value (from the code). | Medium for playbooks that test `var is defined` | Check playbooks that rely on an empty survey variable. |
+| **A project update installs collections and roles again only when `requirements.yml` changed** (from the code). A collection that changes upstream while the file stays the same is not fetched again by a normal update. | Medium | Pin versions in `requirements.yml`, or change the file to force an update. |
+| **Links in notifications and in the API field `url` of jobs** have no `#` any more: `/jobs/playbook/N` instead of `/#/jobs/playbook/N`, and system jobs are at `/jobs/management/N`. | Low | Change bookmarks, and scripts that build links. |
 
 ### 5.2 Data and permissions
 
@@ -175,54 +208,72 @@ Most of these items show up only in some setups. Read the table and mark the row
 |---|---|---|
 | **Names must be unique.** AWX {{ awx.version }} allowed two job templates, projects or workflow job templates with the same name in one organization. Belfry does not. The migration keeps the oldest and renames the others `name_dup1`, `name_dup2`, and so on. | Medium | Find duplicates before you migrate (the migration guide has a query). Fix them by hand if the names matter to scripts. |
 | **Nested teams are flattened once.** AWX allowed a team inside another team. Belfry has no teams of teams. The migration gives the members of the inner team direct membership of the outer team, **one time**. Later changes to the inner team do not follow. | Medium | List teams that contain teams. Check the memberships afterwards. |
-| **Organization administrators are visible to members.** Everyone who may view an organization, for example its members, can see its administrators. In AWX they could see only its members. | Low | Tell your teams if this matters. |
-| **System auditors lost their role** in 1.0.0 to 1.3.2. Belfry stores the auditor role in a new way (*Platform Auditor*). The migration did not convert the AWX {{ awx.version }} System Auditor role, so after migrating, system auditors could not see everything. Release 1.3.3 fixes this, also for installations that **already migrated**. Status: {{ status.auditor }}. | **High** for sites with auditors | Use 1.3.3 or newer. Afterwards check who is an auditor. |
-| **Roles use role definitions** in the UI. The endpoints `roles/<id>/children/` and `roles/<id>/parents/` are removed. | Medium | If you script role changes, test them. |
-| **Password rules** (`LOCAL_PASSWORD_MIN_*`) are not active in 1.0.0 to 1.3.2. | Medium | Use 1.3.3 or newer. Status: {{ status.pwrules }}. |
-| **Most cloud credential types and external secret lookups do not work** in 1.0.0 to 1.3.2 (AWS, Azure, Google, VMware, OpenStack, vault and key manager lookups and others). | High | Use 1.3.3 or newer. Status: {{ status.credtypes }}. |
+| **Organization administrators are visible to members.** Everyone who may view an organization, for example its members, can see its administrators. In AWX they could see only its members. We did not verify this in the code (it lives in the shared library). | Low | Tell your teams if this matters. |
+| **The System Auditor role is called Platform Auditor.** The migration converts it (since 1.3.3, also for installations that already migrated). Before 1.3.3 the migration did not convert it, so system auditors could not see everything. | **High** for sites with auditors on an old version | Use 1.4.1 or newer. Afterwards check who is an auditor. |
+| **Roles use role definitions** in the UI and the API. The endpoints `roles/<id>/children/` and `roles/<id>/parents/` are removed. New managed role definitions exist, for example Organization Execute and Organization Approval. | Medium | If you script role changes, test them. |
+| **The old role lists** such as `object_roles/` and `access_list/` still work, but are marked deprecated. | Low | Plan to move to role definitions. |
+| **Copying a credential** is allowed for users who administer the credential and its organization. In AWX {{ awx.version }} only superusers could copy one (from the code). A credential without an organization can still be copied only by superusers. | Low | Nothing. |
+| **Inventory sources keep a history of group variables.** A variable that a source removed stays removed, and an old source does not bring it back (from the code). | Medium for several sources that write the same variable | Check group variables after the first sync. |
+| **A hosts list filter on `last_job_host_summary__failed`** accepts only the value `True` (and `not__` with `True`). Other values answer `400`. | Low | Check scripts that filter hosts by their last job result. |
+| **The password rules** (`LOCAL_PASSWORD_MIN_LENGTH`, `_DIGITS`, `_UPPER`, `_SPECIAL`) apply when a local password is set. | Low | Set them if you need them. |
 
 ### 5.3 API, command line and commands
 
 | What changes | Effect | What to do |
 |---|---|---|
-| **34 of 415 API URL patterns are removed**, almost all for tokens, OAuth applications, the old login view and the old role lists. The old `/api/swagger/` and `/api/redoc/` pages are replaced by `/api/v2/docs/`. Everything else (job, project, inventory, schedule, workflow and notification types, surveys, role fields) is identical. | Medium for token users | Search your scripts for `/tokens/`, `/applications/` and `/api/o/`. |
-| **The `awx` CLI** logs in with a token again ({{ status.tokens }}): `awx login`, `--conf.token`, `CONTROLLER_OAUTH_TOKEN`. | Low | See [API tokens](api-tokens.md). Username and password still work. |
-| **Management commands:** `cleanup_tokens`, `create_oauth2_token`, `revoke_oauth2_tokens` and `dump_auth_config` are gone. The two token commands are back as new versions in 1.4.0 (`create_oauth2_token` makes a token for a service account, see [API tokens](api-tokens.md#service-accounts)), and `cleanup_expired_tokens` is new. `run_dispatcher` has no `--reload` and `--schedule` options. | Low | Check your runbooks. |
-| **Removed options and modules:** the `application` module and the `applications` list in `awx export`. `awx import` silently ignores an `applications` key in an AWX export. | Low | Remove them from playbooks. |
-| **Settings screens:** a few settings are hidden in the UI but still work through the API (job event limits, bulk limits, custom login banner and logo). | Low | Use the API for those. |
+| **About 20 API URLs are removed** (counted with Django's URL resolver, without the routes of the shared library, which we read by hand): `/api/o/*`, `/api/v2/applications/` and its sub-paths, `/api/v2/organizations/<id>/applications/`, `/api/v2/users/<id>/applications/`, `/api/v2/users/<id>/authorized_tokens/`, `/api/v2/tokens/<id>/activity_stream/`, `/api/v2/auth/`, `/api/v2/roles/<id>/parents/` and `children/`, and the old `/sso/` login routes. The shape of job, project, inventory, schedule, workflow and notification objects is the same. New URLs: the three of section 4.1, `/api/v2/authenticators/` and its maps, the API explorer, feature flags, and role access endpoints. | Medium for token users | Search your scripts for `/tokens/`, `/applications/`, `/api/o/` and `/api/v2/auth/`. |
+| **Settings in the API:** the setting categories `ldap`, `saml`, `radius`, `tacacsplus`, `oidc`, `github*`, `azuread-oauth2` and `google-oauth2` are gone, `policyascode` is new. `OAUTH2_PROVIDER` is replaced by `API_TOKEN_EXPIRE_SECONDS`. About 25 settings are new (for example `ALLOW_DIRECT_PLAYBOOK_LAUNCH`, `NOTIFICATION_IP_ALLOW_LIST`, `CREDENTIAL_LOOKUP_AMBIENT_AUTH_ALLOW_LIST`, `OPA_*`, `RECEPTOR_KEEP_WORK_ON_ERROR`, `INCLUDE_DEPRECATED_AWX_VAR_PREFIX`, the Candlepin and subscription client settings). `GET /api/v2/config/` no longer has the keys `ui_next` and `user_ldap_fields`. Text that you write into a setting is checked and may be refused with `400`. The `LOG_AGGREGATOR_LOGGERS` default includes `job_lifecycle`. | Low to Medium | Check scripts that read or write settings. Compare the default of `LOG_AGGREGATOR_LOGGERS` if you send logs to a collector. |
+| **The API explorer pages `/api/swagger/` and `/api/redoc/`** exist in AWX {{ awx.version }} only in a development checkout, not in the release images. Belfry has `/api/v2/docs/` in every installation. | None | Nothing. |
+| **The subscription API changed.** `POST /api/v2/config/attach/` takes `subscription_id` instead of `pool_id`. The module `awx.awx.license` has `subscription_id` too. | Medium for scripts that attach subscriptions | Change those scripts. |
+| **The `awx` CLI** logs in with a token again ({{ status.tokens }}): `awx login`, `--conf.token`, `CONTROLLER_OAUTH_TOKEN`. The commands for `applications`, `tokens` and `settings ldap`, `saml`, `github` and the like are gone. A canceled job ends `--monitor` and `--wait` with exit code 2. | Low | See [API tokens](api-tokens.md). Username and password still work. Test scripts that read the exit code. |
+| **Management commands.** Removed: `cleanup_tokens` (now `cleanup_expired_tokens`), `dump_auth_config`, `graph_jobs`. Changed: `create_oauth2_token` has `--scope` and `--description` and makes a token for a service account (see [API tokens](api-tokens.md#service-accounts)), `revoke_oauth2_tokens` has no `--all`, `run_dispatcher` has no `--reload` and `--schedule` and is a wrapper of the new `dispatcherd`, `regenerate_secret_key` also covers login methods. New: `dispatcherd`, `dispatcherctl`, `list_ambient_credentials`, `candlepin_cert`, `create_host_summary_index`, `set_indirect_node_counting`, and `migrate`, which repairs the migration history of databases from AWX. The default schedule and job "Cleanup Expired OAuth 2 Tokens" are not created, and a new task removes expired tokens every 6 hours. | Low | Check your runbooks and cron jobs. |
+| **Removed options and modules:** the `awx.awx` modules `application` and `token`, the option `applications` of `awx export` (`awx import` silently ignores an `applications` key in an AWX export). | Low | Remove them from playbooks. |
+| **Metrics:** `/api/v2/metrics/` has new dispatcher metrics from `dispatcherd` and drops the old dispatcher pool metrics (`dispatcher_availability`, `dispatcher_pool_*`). `awx_license_expiry` is new. | Medium for dashboards and alerts | Update dashboards that use the old names. |
+| **Where settings show in the UI:** see [section 5.4](#54-the-web-ui). | Low | Use the API for the settings that the UI hides. |
 
 ### 5.4 The web UI
 
-Belfry's UI is not a port of the AWX {{ awx.version }} UI. It is the newer PatternFly UI that AWX switched to in 2024. Every screen, form, survey, workflow editor and job output view of AWX exists. These differ:
+Belfry's UI is not a port of the AWX {{ awx.version }} UI. AWX {{ awx.version }} ships the older React 17 and PatternFly 4 UI. Belfry uses the newer UI of the AWX development branch (React 18, PatternFly 5). Almost every AWX screen has a counterpart, but the menu is organised differently and these differ:
 
 | What changes | Effect | Status |
 |---|---|---|
-| **Automation Calculator** is not in the Analytics menu. In AWX it opens a report of Red Hat Automation Analytics, which needs a Red Hat subscription and does nothing without it. Host Metrics and Subscription Usage stay. | Low | {{ status.now_141 }} |
-| Home page is an **Overview** with cards and charts, not the old dashboard. | None | - |
-| The organization tab **Teams Access** shows role assignments, as the old tab did. The tab **Teams** shows the teams of the organization. | None | {{ status.now_141 }} |
+| **New menu.** AWX has five groups (Views, Resources, Access, Administration, Settings). Belfry has ten entries: Overview, Jobs, Templates, Schedules, Projects, Infrastructure, Analytics, Administration, Access Management and Settings. Every item moved. The home page is an **Overview** with cards and charts, not the old dashboard. | Medium for training | - |
+| **Menu entries for Notifiers, Management Jobs and Login methods** are shown to superusers only. Organization administrators and notification administrators do not see the Notifiers entry (from the code; the API rights are unchanged). | Medium | - |
+| **Analytics menu.** Host Metrics and Subscription Usage are always in it for superusers and system auditors. In AWX {{ awx.version }} they are shown only when `SUBSCRIPTION_USAGE_MODEL` is `unique_managed_hosts`. The Automation Calculator report of the newer UI needs Red Hat Automation Analytics, so Belfry does not show it. | Low | {{ status.now_141 }} |
+| **Custom login banner and logo** (`CUSTOM_LOGIN_INFO`, `CUSTOM_LOGO`) are no longer shown on the login screen, and the UI hides both settings. The settings still exist in the API. | Medium for sites that show a legal notice at login | - |
+| **Hidden settings in the UI:** `MAX_UI_JOB_EVENTS`, `UI_LIVE_UPDATES_ENABLED`, `BULK_JOB_MAX_LAUNCH`, `BULK_HOST_MAX_CREATE`, `BULK_HOST_MAX_DELETE`, `CUSTOM_LOGIN_INFO` and `CUSTOM_LOGO`. The UI builds its settings forms from the API. | Low | Use the API for them. |
+| **Missing screens and functions:** the Applications screen, the `/metrics` page, the subscription wizard and page, the "Recent Templates" list on the home page, the "Advanced" search of the job output (free filter on event fields), the warning dialog before a session expires, and the field `max_hosts` of an organization. | Low to Medium | Use the API where one exists. |
+| **Lists** show 10 rows per page by default (AWX: 20, and 5 in sub-lists). The choice is saved in the browser. There are user preferences for theme, table layout, date format and refresh interval. The help links open the AWX documentation. | None | - |
+| The organization tab **Teams Access** shows role assignments (in AWX the tab is called Access). The tab **Teams** shows the teams of the organization. | None | {{ status.now_141 }} |
 
-Gaps of Belfry 1.4.0 that 1.4.1 closes, so that the UI does what the AWX {{ awx.version }} UI does: **Galaxy credentials** can be set and ordered in the organization form ({{ status.ui_galaxy }}), the notifier form has the **AWS SNS** type ({{ status.ui_sns }}), the form of an inventory source from a project has the **branch, tag or commit** field ({{ status.ui_branch }}), and organizations have a **Teams** tab ({{ status.ui_teams }}). In 1.4.0 and older, use the API for the first and third.
+Gaps of Belfry 1.4.0 that 1.4.1 closes, so that the UI does what the AWX {{ awx.version }} UI does: **Galaxy credentials** can be set and ordered in the organization form ({{ status.ui_galaxy }}), the notifier form has the **AWS SNS** type ({{ status.ui_sns }}), the form of an inventory source from a project has the **branch, tag or commit** field ({{ status.ui_branch }}), and organizations have a **Teams** tab ({{ status.ui_teams }}). The field `opa_query_path` (policy as code) has no form field.
 
 ### 5.5 Kubernetes operator and Helm chart
 
 | What changes | Effect | What to do |
 |---|---|---|
-| **Managed PostgreSQL moves from 15 to 18.** The operator copies the data to a new volume of the same size. Belfry is **unavailable** during the copy. The old volume stays until you delete it. External databases are not touched. | High | Plan downtime and disk space. See [upgrading](upgrade.md#postgresql-18). |
-| **Helm chart name:** `awx-operator` becomes `belfry-operator`. Resource names such as `awx-operator-*` stay. | Medium | Follow the migration guide for your route. |
-| **Image fields must come in pairs.** `image` and `image_version` (and the same for Redis, PostgreSQL and metrics-utility images) must be set together. | Low | Check your `AWX` resource. |
-| **Network policies are always created.** They only allow the traffic Belfry needs. With a CNI that enforces them, extra sidecars on other ports, exporters or other namespaces can be blocked. | Medium | Test monitoring and sidecars. |
-| **Operator metrics** are served by the operator itself over HTTPS with authentication. The `kube-rbac-proxy` sidecar is gone. The operator asks for more memory. | Low | Update your ServiceMonitors and quotas. |
+| **Managed PostgreSQL moves from 15 to 18.** The operator copies the data to a new volume. The size of the new volume is `postgres_storage_requirements` (the size of the old volume is not taken over). Belfry is **unavailable** during the copy. The old volume stays until you delete it. External databases are not touched. | High | Plan downtime and disk space. See [upgrading](upgrade.md#postgresql-18). |
+| **Names of the managed database change with its version.** The StatefulSet and Service `<instance>-postgres-15` become `<instance>-postgres-18`, with the pod, the volume claim and the instance label. The migration Job is named `<instance>-migration-<hash>` instead of by version. | Medium for monitoring, backup scripts and dashboards | Search your scripts and alerts for `postgres-15`. |
+| **Images come from another place.** The operator, application and execution environment come from `ghcr.io/belfry-project` instead of `quay.io/ansible`. The `init-projects` container uses `quay.io/almalinuxorg/10-minimal` instead of `quay.io/centos/centos:stream9`. Belfry images are built for amd64 and arm64. | Medium for air-gapped sites and allow-listed registries | Mirror or allow the new images. |
+| **Helm chart name:** `awx-operator` becomes `belfry-operator`. The chart comes from `https://belfry-project.github.io/helm-charts` and its version is the Belfry version (1.4.1; the AWX chart is at 3.2.1). Resource names such as `awx-operator-*` stay. The default of `AWX.postgres.port` is 5432 (AWX chart: 5678). The operator asks for a higher memory limit (4000Mi, AWX chart: 960Mi, from the chart). | Medium | Follow the migration guide for your route. Update quotas. |
+| **New fields in the CRDs** (no field is removed, no default changed). `AWX`: for example `idle_deployment`, `public_base_url` and `postgres_extra_settings`. `AWXBackup`: `create_backup_pvc`. `AWXRestore`: `confirm_overwrite_external_database` and `postgres_skip_data`. Status fields `restorePostgres`, `restoreDatabase` and `conditions[].message` are new. About 50 role defaults are new or changed. | Low | Read the CRD of your release. |
+| **Image fields must come in pairs.** `image` and `image_version` (and the same for Redis, PostgreSQL and metrics-utility images) must be set together. The API server of Kubernetes refuses the resource otherwise (a validation rule in the CRD). `AWXBackup` and `AWXRestore` have the rule for the PostgreSQL image. | Low | Check your `AWX` resource. |
+| **Network policies are always created.** There is no switch. The task pod accepts no incoming traffic, the managed database accepts only the operator's own pods, and the web pod accepts port 8052 (and 8053 with a passthrough route). With a CNI that enforces them, extra sidecars on other ports, exporters or other namespaces can be blocked. | Medium | Test monitoring and sidecars. |
+| **Proxy settings of the operator are passed on.** The variables `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` of the operator pod are put in a ConfigMap `<instance>-proxy-env` for the pods when the `AWX` resource sets none (from the code). | Medium for clusters with a proxy on the operator | Check the effect on traffic of the pods. |
+| **Web requests:** nginx answers a 502 or 504 of the application with a JSON `503`, and uWSGI stops a request after 115 seconds (nginx: 120). The default database connection has a connect timeout of 10 seconds and TCP keepalives. Redis closes idle clients after 300 seconds. | Low | Check clients that depend on the old error pages. |
+| **Operator metrics** are served by the operator itself over HTTPS with authentication. The `kube-rbac-proxy` sidecar is gone. The operator asks for more memory. Known problem in 1.4.1: the metrics Service has a selector that matches no pod, so a ServiceMonitor finds nothing. Until it is fixed, use a PodMonitor or a Service of your own with the selector `control-plane: controller-manager`. | Medium if you monitor the operator | Update your ServiceMonitors and quotas. |
 | **CRDs are not upgraded by Helm.** As in AWX, they sit in `crds/`. | Medium | Apply the new CRDs by hand. |
-| **`ldap_*` fields** of the `AWX` resource write LDAP settings that Belfry cannot load. Pods may fail to start. | High if you use them | Remove them before migrating. |
-| **Templates in a custom resource are not evaluated** (1.4.0 and newer, CVE-2026-92982). The AWX operator evaluated a value with double curly braces (Jinja2) in an `AWX`, `AWXBackup`, `AWXRestore` or `AWXMeshIngress` resource. Belfry uses the text as it is. | Low, high if you use templates there | Replace templates in these resources with the real values. |
+| **`ldap_*` fields** of the `AWX` resource: `ldap_cacert_secret` makes the settings file import a module that Belfry does not have, so pods may fail to start (from the code, not tested). The other fields write settings that nothing reads. | High if you use them | Remove them before migrating. |
+| **Values in a custom resource are used as text.** In Belfry 1.4.0 and newer a value in an `AWX`, `AWXBackup`, `AWXRestore` or `AWXMeshIngress` resource is not evaluated as a template: double curly braces stay as they are. | Low, high if you wrote templates there | Replace templates in these resources with the real values. |
+| **Secrets are created with server-side apply** (1.4.0 and newer). Belfry removes the `last-applied-configuration` annotation from the Secrets it created. | Low | Nothing. |
 | **A restore does not overwrite an external database that already has AWX data** (1.4.0 and newer). The AWX operator replaced the data without a question. Belfry stops with a message on the `AWXRestore` and changes nothing. | Medium if you script restores | To replace the data on purpose, set `confirm_overwrite_external_database: true`. See [Backup and restore](backup-restore.md). |
+| **Restore into the managed database drops and creates it first**, and a restore into an external database checks the rights for `force_drop_db` before it drops anything. A failed restore shows the exit code and the last error lines. The AWX operator drops first and hides the error output. A restore into a new name does not leave empty Secrets behind. | Medium | See [Backup and restore](backup-restore.md). |
+| **Backups between the operators.** The backup layout is the same. Belfry uses `pg_dump` 18, so a Belfry backup is probably not readable by the AWX operator (reasoned, not tested). A backup of the AWX operator 2.19.1 restores in Belfry. | Medium if you want a way back with backups | Keep your AWX backups. Going back is done with the untouched old database. |
 | **An upgrade with an external database stops the old pods before the database migration** (1.4.0 and newer). The AWX operator let them run on a database that was being changed. | Medium: Belfry is unavailable during the migration | Plan a maintenance window. See [upgrading](upgrade.md#upgrade-140). |
-| **Your data is harder to delete by accident** (1.4.0 and newer). `helm uninstall` keeps the `AWX` resource and its secrets, and Argo CD does not prune the CRDs. | Low | To remove everything on purpose, see [Uninstall](uninstall.md). |
-| **No passwords in the metadata of Secrets** (1.4.0 and newer). The AWX operator also wrote the admin password, the secret key and the database password into an annotation of its Secrets. | Low | If people could read that metadata in AWX, change the admin and database passwords after the move. |
-| **Backups work on Azure Disk and other block storage** (1.4.1 and newer). An `AWXBackup` of the AWX operator, and of Belfry 1.4.0 and older, fails there with "Permission denied", because the backup pod may not write to a volume that belongs to root. Azure Disk is the default storage class of AKS. | **High if you rely on `AWXBackup`** | Check on your AWX that each `AWXBackup` has a `backupDirectory` in its status. If not, you have no backup of the Secrets: save at least the [secret key](secret-key.md) yourself. A dump of the database alone is not enough, because the credentials in it cannot be read without that key. |
-| **Database, LDAP and websocket secrets can hold any character** (1.4.1 and newer). With the AWX operator, and with Belfry 1.4.0 and older, a double quote or a backslash in the password keeps the pods from starting. | Low | Nothing. |
-| **A restore into an external database works in every namespace** (1.4.1 and newer). In Belfry 1.4.0 and older it failed when the namespace only had instances with a managed database. | Low | Nothing. |
-| **A restore directly after you delete an instance** could wait about 20 minutes before it started (1.4.0 and older). Fixed in 1.4.1: the waits of the old run end when its `AWX` resource is gone. | Low | On 1.4.0 and older, wait, or restart the operator. |
+| **Your data is harder to delete by accident** (1.4.0 and newer). `helm uninstall` keeps the `AWX` resource and three Secrets, a plain reinstall is refused, and Argo CD does not prune the CRDs. | Low | To remove everything on purpose, see [Uninstall](uninstall.md). |
+| **Backups work on Azure Disk and other block storage** (1.4.1 and newer). An `AWXBackup` of the AWX operator fails there with "Permission denied", because the backup pod may not write to a volume that belongs to root. Azure Disk is the default storage class of AKS. | **High if you rely on `AWXBackup`** | Check on your AWX that each `AWXBackup` has a `backupDirectory` in its status. If not, you have no backup of the Secrets: save at least the [secret key](secret-key.md) yourself. A dump of the database alone is not enough, because the credentials in it cannot be read without that key. |
+| **Database, LDAP and websocket secrets can hold any character** (1.4.1 and newer). With the AWX operator, a double quote or a backslash in the password keeps the pods from starting. | Low | Nothing. |
+| **Smaller operator fixes** (from the code; the AWX operator 2.19.1 behaves the other way): with zero web replicas the first reconcile does not wait 5 minutes for a web pod; deleting an `AWXMeshIngress` whose instance is gone does not hang; the migration Job is tied to the database, so a new database behind the same instance gets a migration. | Low | Nothing. |
 | **No OperatorHub (OLM) bundle** is published. | Low | Use kustomize or Helm. |
 
 ### 5.6 High availability and long database outages
@@ -233,32 +284,29 @@ Belfry runs like AWX on several nodes, and we tested it on three nodes (Belfry 1
 |---|---|
 | **No downtime when a node fails, if the ingress runs on several nodes.** Clients that used the other nodes saw no failed request. Jobs that ran on the lost node ended as `error` or `failed` after 2 to 8 minutes. None stayed running. Single-node ingress (the k3s default is one Traefik pod) caused 6 minutes of downtime. | Run your ingress controller and cluster DNS with replicas on several nodes. Spread the web and task pods over nodes. |
 | **The built-in (managed) database is a single point of failure.** If its node is lost, the whole UI and API are down until the node returns. | For production use an external, highly available PostgreSQL (see [planning](planning.md)). Back up regularly. |
-| **After a long database outage, jobs could stay "running"** for up to an hour in Belfry 1.0.0 to 1.3.3, and could not be canceled. AWX {{ awx.version }} has part of this problem too. Fixed: {{ status.stuck_jobs }}. Jobs now finish with their real result, or end as `error` when their result cannot be recovered. They never become `successful` by mistake. In 1.4.0 a job that ended while the database was away could show `error` although it succeeded. Fixed in 1.4.1: the job keeps the status that the worker reported, and its explanation says that the database was not available. The last lines of the output and the host summary are kept too. Job events are kept for up to 30 minutes (`JOB_EVENT_DB_OUTAGE_TOLERANCE`) and saved when the database is back. | On older versions, restart the task pod that controls the job. The reaper then marks the job as failed. |
-
+| **After a long database outage** AWX {{ awx.version }} keeps database events for about 3 minutes, retries the update of a job on the same connection for about 40 seconds, and only reaps running jobs as failed later (from the code). Belfry {{ status.stuck_jobs }}: a job that ends while the database is away keeps the status that the worker reported, and its explanation says that the database was not available. It never becomes `successful` by mistake, and the last lines of the output and the host summary are kept. Job events are kept for up to 30 minutes (`JOB_EVENT_DB_OUTAGE_TOLERANCE`) and saved when the database is back. The operator also sets connection timeouts and keepalives, so a dead connection is dropped quickly. | Test with a planned database restart. |
 
 ### 5.7 Outgoing connections and certificates
 
 | What changes | Effect | What to do |
 |---|---|---|
 | **Notifications to internal addresses are refused** (Belfry 1.0.0 and newer). Webhook, Mattermost, Rocket.Chat and Grafana notifications are not sent to a host that resolves to a private, loopback or reserved address, or that does not resolve. Link-local addresses (169.254.0.0/16, fe80::/10) are always refused. AWX {{ awx.version }} sent to any address. Since 1.4.1, every address that is not public is refused, including the shared address space `100.64.0.0/10`. The other notification types, the status callbacks of webhook templates and AWS SNS are not checked. IRC and e-mail servers are not checked either. | **High** if you notify internal services | Before you switch, list the destinations, and right after it set the setting `NOTIFICATION_IP_ALLOW_LIST` (Settings, System, Notification Connections Allowed List). Send a test notification. See [Migrating](migrate.md#before-switch). |
-| **Mattermost, Rocket.Chat and Grafana notifications do not follow redirects.** A webhook still follows 301 and 307, and checks each target against the list. | Low | If a destination answers with a redirect, use its final address. |
+| **Mattermost, Rocket.Chat and Grafana notifications do not follow redirects and count only an HTTP 2xx answer as sent.** A webhook still follows 301 and 307, checks each target against the list, and drops credentials and custom headers when the host changes. | Low | If a destination answers with a redirect, use its final address. |
 | **Company certificate authorities are checked strictly.** Python 3.13 and newer refuse a CA certificate without the `keyUsage` extension, or without a subject key identifier. AWX {{ awx.version }} accepted them. | **Medium to high** if you use an internal CA | Check the CA with `openssl x509 -in ca.crt -noout -ext keyUsage,basicConstraints,subjectKeyIdentifier`, and issue it again if needed. See [Migrating](migrate.md#before-switch). Tested: notifications and login providers fail; project syncs over https still work; credential lookups probably fail like notifications (not tested); the PostgreSQL connection (libpq) was not tested. |
+| **The client address in production** comes from the header `X-Forwarded-For` (`REMOTE_HOST_HEADERS` is `HTTP_X_FORWARDED_FOR`), not from the socket address. See `TRUSTED_PROXY_HOPS` in [section 5.9](#security-rules). | Medium if the instance is not behind a proxy | Check the address in the activity stream and in the logs after the move. |
 
 ### 5.8 Stricter checks and limits
 
 | What changes | Effect | What to do |
 |---|---|---|
-| **Web requests were cut after 10 seconds in Belfry 1.0.0 to 1.3.3** (AWX {{ awx.version }} allowed 120 seconds). Slow API calls (very large lists, imports, bulk actions) failed with `503 Service Unavailable`. Fixed in 1.4.0: a request may take 120 seconds again. | **High** for slow API clients on 1.0.0 to 1.3.3 | Upgrade to 1.4.0. With the annotation `aap.ansible.io/client-request-timeout` on the `AWX` resource you can change the limit (it is the limit itself). The ingress controller has a limit of its own, often 60 seconds: raise it too if you need longer requests. |
-| **IRC notifications with "SSL Connection" fail.** The code uses `ssl.wrap_socket`, which Python 3.12 and newer no longer have. A bug, not a rule. Fixed in 1.4.1. The certificate of the IRC server is not checked, as before. | Low | On 1.0.0 to 1.4.0, use a notification type other than IRC with SSL. |
 | **Inventory source paths may not contain `..`.** Creating or changing one fails with `Enter a path that does not include '..' path segments.` An unchanged value on an existing source stays. | Low | Use paths relative to the project root. Since 1.0.0. |
 | **Schedules need a positive `INTERVAL`.** A rule with `INTERVAL=0` fails with `INTERVAL must be a positive integer`. | Low | Fix the rule. Since 1.0.0. |
-| **Container group pod specs cannot turn on the service account token.** `automountServiceAccountToken: true` fails with `automountServiceAccountToken is not allowed for security reasons`. | Low | Remove it. Since 1.0.0. |
-| **Setting a webhook credential needs the use role** on that credential (1.4.0 and newer). Changing the webhook of a job template also needs the use role on its inventory and project, as in AWX. Copying a credential needs it to belong to an organization (only superusers copy one without). | Low | Expect `403` where an organization administrator without use rights was allowed. |
-| **Removed:** the `awx.awx` modules `token` and `application`, the `awx-manage` commands `cleanup_tokens` (now `cleanup_expired_tokens`), `graph_jobs` and `dump_auth_config`, the API paths `/api/v2/applications/` and `/api/v2/users/ID/authorized_tokens/`, and `/api/v2/auth/`. | Medium for scripts | Search your playbooks and cron jobs for them. Since 1.0.0 (tokens return, personal only, in 1.4.0). |
+| **Container group pod specs cannot turn on the service account token.** `automountServiceAccountToken: true` fails with `automountServiceAccountToken is not allowed for security reasons`. The pod spec must be valid YAML or JSON. | Low | Remove it. Since 1.0.0. |
+| **Setting a webhook credential or an instance group credential needs the use role** on that credential (1.4.0 and newer). Changing the webhook of a job template also needs the use role on its inventory and project, as in AWX. Existing assignments are not removed: review them. | Low | Expect `403` when the use role is missing. |
 
 ### 5.9 Checks that Belfry makes { #security-rules }
 
-Belfry 1.4.1 has stricter checks of permissions, credentials and backups. They can change what people see. Read [Upgrading to 1.4.1](upgrade.md#upgrade-141) also when you come from AWX.
+Belfry 1.4.1 has stricter checks of permissions, credentials and backups. They can change what people see and may do, and which values a backup or restore accepts. The full list is in [Upgrading to 1.4.1](upgrade.md#upgrade-141). Read it also when you come from AWX.
 
 **Do you use HashiCorp Vault with Kubernetes authentication, or Azure Key Vault with a managed identity?** After the move, add the address of the server to the setting `CREDENTIAL_LOOKUP_AMBIENT_AUTH_ALLOW_LIST`. Until then these lookups are refused. See [Security settings](security.md#ambient-identity).
 
@@ -266,10 +314,25 @@ Belfry 1.4.1 has stricter checks of permissions, credentials and backups. They c
 |---|---|---|
 | **Single sign-on: an `allow` map refuses users who match none, and `is_superuser` maps take the flag away.** Also with `revoke: false`. | Medium | See [maps](sso.md#maps). {{ status.now_141 }} |
 | **The client address is the entry that the nearest proxy appended** to `X-Forwarded-For` (`TRUSTED_PROXY_HOPS`, default `1`). Belfry 1.0.0 to 1.4.0 used the first entry, which a client can forge. | Low | With two proxies in a row, set `2`. {{ status.now_141 }} |
-| **Sessions can have a maximum age** (`SESSION_ABSOLUTE_AGE`, off by default). | Low | Set it if your rules ask for it. {{ status.now_141 }} |
 | **The `/api/debug/` pages need development mode.** They were open to everybody in 1.0.0 to 1.4.0. | Low | Nothing. {{ status.now_141 }} |
 
-Known limits of 1.4.1, with advice: the service account of the instance can read Secrets by name and create pods and is mounted in the web and task pods; the cookies are not `Secure` by default in the operator; the editing rights of the `AWX`, `AWXBackup`, `AWXRestore` and `AWXMeshIngress` resources are administrator rights of the namespace; there is no lock-out after failed logins. See [Security](security.md#hardening-notes).
+The known limits of 1.4.1, with advice, are on the page [Security](security.md#hardening-notes).
+
+### 5.10 Problems of older Belfry versions
+
+These only matter if you already run a Belfry version older than 1.4.1, or test an older one. Except where a row says otherwise, AWX {{ awx.version }} does not have them (we checked the source), so there is nothing to do when you move from AWX to 1.4.1 or newer.
+
+| Problem | Versions | Fixed in |
+|---|---|---|
+| Most cloud credential types and external secret lookups did not work (AWS, Azure, Google, VMware, OpenStack, vault and key manager lookups and others). | 1.0.0 to 1.3.2 | {{ status.credtypes }} |
+| Password rules `LOCAL_PASSWORD_MIN_*` were not active. | 1.0.0 to 1.3.2 | {{ status.pwrules }} |
+| System auditors lost their role when migrating from AWX. | 1.0.0 to 1.3.2 | {{ status.auditor }} |
+| Web requests were cut after 10 seconds (AWX {{ awx.version }}: 120 seconds), so slow API calls failed with `503`. Now 120 seconds again. With the annotation `aap.ansible.io/client-request-timeout` on the `AWX` resource you can change the limit. The ingress controller has a limit of its own, often 60 seconds. | 1.0.0 to 1.3.3 | 1.4.0 |
+| After a long database outage, jobs could stay "running" for up to an hour and could not be canceled. In 1.4.0 a job that ended while the database was away could show `error` although it succeeded. | 1.0.0 to 1.3.3, and 1.4.0 | {{ status.stuck_jobs }}, and 1.4.1 |
+| IRC notifications with "SSL Connection" failed. The certificate of the IRC server is not checked, as before. | 1.0.0 to 1.4.0 | 1.4.1 |
+| A restore into an external PostgreSQL older than 17 never finished, and `force_drop_db` dropped the database before it checked the right to create it. A restore directly after you delete an instance could hang for up to 24 hours (wait, or restart the operator). A restore into an external database failed in a namespace that only had instances with a managed database. | 1.0.0 to 1.3.3, and 1.4.0 | 1.4.0 and 1.4.1 |
+| The login page could stay empty until a reload (about 1 in 10 first visits in our test of 1.4.0). | 1.4.0 | 1.4.1 |
+| No error 500 right after an installation or restart when no task instance is ready yet. AWX {{ awx.version }} answers `No task instances are READY and Enabled.` there (from the code). | all before 1.4.1 | 1.4.1 |
 
 ## 6. What is missing
 
@@ -277,15 +340,17 @@ We prefer to say this plainly. "Not planned yet" means: no date and no promise. 
 
 | Missing | Effect | Status and plan |
 |---|---|---|
-| **LDAP, RADIUS, TACACS+, GitHub and Google-specific login, and OAuth applications.** The other login methods are back. | See the rows below | OIDC, Okta, Entra ID, SAML, tokens and login screens: {{ status.oidc }}. Set-up: [Single sign-on](sso.md), [API tokens](api-tokens.md). |
+| **LDAP, RADIUS, TACACS+ and GitHub login, a separate Google login, and OAuth applications.** The other login methods are back. | See the rows below | OIDC, Okta, Entra ID, SAML, tokens and login screens: {{ status.oidc }}. Set-up: [Single sign-on](sso.md), [API tokens](api-tokens.md). |
 | **LDAP, RADIUS and TACACS+ login** | Blocker for users of these | {{ status.ldap }}. A way to import the old settings: {{ status.import_settings }}. Belfry leaves these out in favour of OIDC (Okta, Entra ID and others) and SAML. Most identity providers can offer OIDC or SAML for the users of an LDAP directory. |
-| **GitHub login** and **Google login** | Blocker for users of these | GitHub: {{ status.github }}. Google: {{ status.google }}. |
-| **OAuth applications** | Blocker if other programs use your Belfry as a login provider | {{ status.oauth_apps }}. The data is kept at migration ({{ status.keep_old_data }}). |
-| **`awx.awx.token` module** | Medium | {{ status.token_module }}. For service accounts, an administrator with shell access creates the token with `awx-manage create_oauth2_token --user <name>` (see [API tokens](api-tokens.md#service-accounts)). |
+| **GitHub login** and a **separate Google login** | Blocker for users of GitHub login | GitHub: {{ status.github }}. Google through generic OIDC: {{ status.google }}. |
+| **OAuth applications** (screen, API and module) | Blocker if other programs use your Belfry as a login provider | {{ status.oauth_apps }}. The data is kept at migration ({{ status.keep_old_data }}). |
+| **`awx.awx.token` and `awx.awx.application` modules** | Medium | {{ status.token_module }}. For service accounts, an administrator with shell access creates the token with `awx-manage create_oauth2_token --user <name>` (see [API tokens](api-tokens.md#service-accounts)). |
 | **Terraform state inventory source** | Medium for users of it | It needs the `cloud.terraform` collection and a `terraform` program, which are in **neither** AWX {{ awx.version }} nor Belfry. {{ status.terraform }}. Build your own execution environment. |
 | **Other collections**, such as `community.general`, are not in the default execution environment. | Low | As in AWX. Use your own execution environment. |
-| **Red Hat subscription and analytics features** (subscription modules, the analytics report) | Low | Not applicable to Belfry. |
-| **UI for newer API features** | Low | Some settings (for example the policy-as-code settings) only show under "Other". |
+| **Red Hat subscription and analytics features** (subscription modules, the analytics report) | Low | The code and settings are still there, and analytics upload is off by default, as in AWX. We do not support or test this use. |
+| **Some web UI screens and functions** (Applications, metrics page, subscription wizard, "Advanced" search of job output, session-expiry dialog, login banner and logo, `max_hosts` of an organization) | Low to Medium | See [section 5.4](#54-the-web-ui). The API still offers the data where it exists. |
+| **UI for newer API features** | Low | Some settings (for example the policy-as-code settings) and the field `opa_query_path` have no form in the UI. Use the API. |
+| **Packages for s390x and ppc64le** | Unknown | Belfry images are amd64 and arm64 only. The AWX operator Makefile also names s390x and ppc64le. We did not check whether AWX published them. |
 
 ## 7. What you have to do
 
@@ -294,13 +359,17 @@ A short list. The [migration guide](migrate.md) has the detail, the commands and
 ### Before
 
 - [ ] Decide with your teams whether you need external login, API tokens, LDAP, RADIUS, TACACS+ or OAuth applications. Check the status labels in section 3.
-- [ ] Use Belfry **1.4.0 or newer** if you need single sign-on or tokens, otherwise 1.3.3 or newer. 1.3.3 is the minimum version for migrating.
-- [ ] Save your login settings and the secret key. Take an `AWXBackup`. See the [migration guide](migrate.md).
-- [ ] List scripts, CI jobs and playbooks that use API tokens or the `token` module.
+- [ ] Use Belfry **1.4.1 or newer**. 1.3.3 is the minimum version for migrating, and 1.4.0 is the first one with single sign-on and tokens.
+- [ ] Save your login settings and the secret key. Take an `AWXBackup` and check that its status has a `backupDirectory`. See the [migration guide](migrate.md).
+- [ ] If `DISABLE_LOCAL_AUTH` is on, switch it off (section 3.3).
+- [ ] List scripts, CI jobs and playbooks that use API tokens, the `token` module, `/api/v2/applications/`, `/api/v2/auth/` or the `license` option `pool_id`.
+- [ ] List the destinations of your notifications, and check your internal certificate authority (section 5.7).
 - [ ] Make sure a local superuser with a known password exists.
 - [ ] Find duplicate template names and teams that contain teams.
-- [ ] Test your playbooks on belfry-ee (ansible-core {{ release.ansible_core }}). Rebuild custom execution environments.
+- [ ] Test your playbooks on belfry-ee (ansible-core {{ release.ansible_core }}, new major versions of 8 collections). Rebuild custom execution environments.
 - [ ] Remove `ldap_*` fields from the `AWX` resource.
+- [ ] Search monitoring and scripts for `postgres-15` and for old dispatcher metric names.
+- [ ] Allow the registry `ghcr.io/belfry-project` where registries are restricted.
 - [ ] Plan downtime and disk space for the PostgreSQL copy (managed database).
 
 ### During
@@ -315,7 +384,8 @@ A short list. The [migration guide](migrate.md) has the detail, the commands and
 - [ ] If you use Vault with a Kubernetes role or Azure Key Vault without client credentials: run `awx-manage list_ambient_credentials` and fill `CREDENTIAL_LOOKUP_AMBIENT_AUTH_ALLOW_LIST` ([Security settings](security.md#ambient-identity)).
 - [ ] Set up single sign-on ([Single sign-on](sso.md)) and link the migrated users, or give a local password to users who used LDAP, RADIUS or TACACS+, because these login methods do not come back.
 - [ ] Check that scripts with AWX tokens still work after the migration (personal tokens are imported), and move automation to tokens of a local service account ([API tokens](api-tokens.md#service-accounts)).
-- [ ] After single sign-on is available: create a login method, test it with one person, and only then tell everyone. Keep one local administrator.
+- [ ] Create a login method, test it with one person, and only then tell everyone. Keep one local administrator.
+- [ ] Check the address in the activity stream, and `TRUSTED_PROXY_HOPS`, if you run more than one proxy.
 - [ ] Check the [troubleshooting page](troubleshooting.md) if something fails.
 
 ## Sources
