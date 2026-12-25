@@ -91,6 +91,62 @@ If something goes wrong, see [Troubleshooting](troubleshooting.md#the-migration-
 
 With `auto_upgrade: false` in an `AWX` resource, the operator leaves a running instance alone. To upgrade it later, set `auto_upgrade: true`, wait for the upgrade, and set it back. See [auto upgrade](https://belfry-project.github.io/docs/operator/user-guide/advanced-configuration/auto-upgrade.html) in the operator reference.
 
+## Upgrading to 1.4.1 { #upgrade-141 }
+
+Any 1.x release can be upgraded straight to 1.4.1. Your `AWX` resource needs no changes. 1.4.1 fixes security problems, so **we recommend it to everyone**. Read the lists below first: three things can stop a job or a login after the upgrade.
+
+**Measured upgrade times** (small database, test cluster): 1.4.0 to 1.4.1 took 0 seconds without service with an external database, and 96 seconds with a managed database. There are no database migrations between 1.4.0 and 1.4.1. Upgrades from older versions take longer.
+
+**On AKS, and wherever the backup volume is an Azure Disk or other block storage:** backups of 1.4.0 and older fail there with "Permission denied". Check that your `AWXBackup` has a `backupDirectory` in its status. For a backup before the upgrade, use a volume of Azure Files (class `azurefile-csi`), or a snapshot of the external database together with the Secrets of the instance.
+
+**Before the upgrade**
+
+1. [Take a backup](backup-restore.md#taking-a-backup).
+2. **Find the credentials that use the identity of Belfry.** These are HashiCorp Vault credentials with a **Kubernetes role** and no token, user name and password or AppRole, and Azure Key Vault credentials without tenant, client and secret. In 1.4.1, they work only for the addresses that you list in the setting `CREDENTIAL_LOOKUP_AMBIENT_AUTH_ALLOW_LIST`, and the list is empty after the upgrade. Jobs that need such a credential fail until you fill the list. The setting and the command `awx-manage list_ambient_credentials` exist from 1.4.1, but you can find the credentials now with a query of the API on 1.4.0 or older, as a user who may read them (a system administrator sees all). It prints no secrets: the API shows `$encrypted$` for them, and the query only tells whether a login secret is set.
+
+    ```bash
+    curl -s -H "Authorization: Bearer $TOKEN" \
+      "https://belfry.example.com/api/v2/credentials/?credential_type__kind=external&credential_type__namespace__in=hashivault_kv,hashivault_ssh,hashivault-kv-oidc,hashivault-ssh-oidc,azure_kv&order_by=id&page_size=200" |
+      jq -c '.results[] | {id, name, type: .summary_fields.credential_type.name, url: .inputs.url, kubernetes_role: .inputs.kubernetes_role,
+        has_login: (((.inputs.token // "") != "") or ((.inputs.password // "") != "") or ((.inputs.secret_id // "") != "") or ((.inputs.secret // "") != ""))}'
+    ```
+
+    Vault: a credential is affected when `kubernetes_role` is not empty and `has_login` is `false`. Azure Key Vault: when `has_login` is `false` (the tenant and client are not shown, check them in the credential if you are unsure). Write down the `url` of each. Fill the list right after the upgrade, and run `list_ambient_credentials` to check it. See [Security settings](security.md#ambient-identity).
+3. **List your login method maps** if you use [single sign-on](sso.md#maps): which login methods have `allow` maps or `is_superuser` maps, and whether `revoke` is `false` on them. The query is in [Allow only some groups](sso.md#allow-maps). Note who is a superuser.
+4. If you use external databases or the Helm chart, nothing else changes. Apply the CRDs from the release before `helm upgrade`, as always ([why](#helm)).
+
+**Right after the upgrade**
+
+1. Run `awx-manage list_ambient_credentials` in the task pod, then add the addresses you trust to `CREDENTIAL_LOOKUP_AMBIENT_AUTH_ALLOW_LIST` (Settings, System). Run a job that uses such a lookup, and test the credential.
+2. Check who is a superuser, and test a login with a user that must be let in and one that must be refused (see below).
+3. If your users sit behind more than one proxy that appends to `X-Forwarded-For`, set `TRUSTED_PROXY_HOPS` ([why](security.md#client-address)).
+
+**When to rotate secrets.** The fixes close ways that users with an account could read secrets or reach the cluster. Whether you have to rotate depends on who had an account.
+
+- **Everybody who could log in was trusted** with the rights they had: nothing to rotate.
+- **Users with the `use` role on an external credential, or users who may start jobs with their own credentials, were not trusted** (or an account could have been taken over): **rotate the Vault tokens, AppRole secret IDs and the client secrets and keys that are stored in external credentials**, and the passwords of the other lookup types (CyberArk, Conjur, Delinea and others). Before 1.4.1, such a user could get the stored secret.
+- **You use Vault with Kubernetes authentication, and any user with an account was not trusted:** the service account token of the Belfry pods could have been sent out. Delete the web and task pods after the upgrade, so the pods get a new token. Check the Vault log for logins of the Belfry role from addresses you do not know. If the API server of your cluster can be reached from outside your network, treat the Secrets of the namespace as exposed: follow [Changing the secret key](secret-key.md), and change the admin and the database password.
+- **Hosts and facts:** files of the task pod could end up in the facts of a host (since 1.0.0). Look for hosts whose name contains `/` or `..`, delete them, and check their facts.
+- **Instance groups:** review the instance groups of templates and inventories that were copied, and of bulk launches, and remove groups that a user should not have.
+
+**What changes after the upgrade**
+
+- **Single sign-on:** a login method with an enabled `allow` map refuses a user who matches none of its `allow` maps, also with `revoke: false`. A login method with an enabled `is_superuser` map takes the superuser flag away from a user for whom no such map applies, also with `revoke: false`. People who relied on the old behaviour are refused or lose the flag at their next login. Keep a local superuser as backup. Details: [Groups and rights: maps](sso.md#maps).
+- **Credential test:** a user without the right to change a credential can only change the metadata in a test (for example the secret path). With that right, stored secrets are used only while the connection fields (for example the URL) are unchanged. After you change a URL, enter the secrets again. The error message of a test shows the status code and no longer the answer of the server.
+- **Notifications:** every address that is not a public address is refused unless it is in `NOTIFICATION_IP_ALLOW_LIST`. This now includes `100.64.0.0/10`. If your cluster uses that range, add what you need.
+- **Copy and bulk launch** need the use role on every instance group.
+- **Websocket:** a user sees live output of project updates, inventory updates and system jobs only with read access to them, as in the REST views. Group names that Belfry does not know are refused.
+- **Direct playbook runs** stay visible to their creator only while the creator can read the project. Requests with ids that a user cannot read are answered like missing ids.
+- **Policy as code:** a policy that answers `allowed: false` without a list of violations now stops the job.
+- **Debug pages:** the pages under `/api/debug/` are only available in development mode.
+- **Job output page:** terminal hyperlink sequences are no longer turned into links in the HTML view of job output.
+- **Fact cache:** host names and the reference time are taken from the control node. Host names that are not plain file names are skipped.
+- **Login page:** after the login, the browser opens only addresses on the same site (`next` with another address is ignored).
+- **Operator:** values of `pg_dump_suffix`, `backup_dir`, `cluster_name`, `external_hostname` and `external_ipaddress` are checked, and a backup, restore or migration with a value that holds shell characters is refused with a message. A restore reads the files of a backup as data and checks the Secrets in it before it applies them. The mesh ingress pod signs its certificate in an init container and restarts once. The database password is given to the management pod as a file. The static files location of the web server ends with a slash.
+- **Known limits:** the release notes of 1.4.1 list what the security check left open.
+
+**Also fixed in 1.4.1** (no action): IRC notifications with "SSL Connection"; `regenerate_secret_key` now also re-encrypts the client secrets of archived OAuth applications and names the login methods that it skips; a SAML login request asks for a persistent NameID when no `UID_ATTRIBUTE` is set; no HTTP 500 right after an installation or restart while no task instance is ready; a job that ends while the database is away keeps its real result, and its last output lines and host summary (see [Jobs after a database outage](#upgrade-140)); the login page no longer stays empty until a reload; a database password, LDAP bind password or websocket secret with a double quote or a backslash no longer keeps the pods from starting; a restore into an external database works when the namespace has only instances with a managed database; deleting an `AWXMeshIngress` does not hang when its instance is gone; a restore directly after a delete starts at once; the web UI has Galaxy credentials in the organization form, the AWS SNS notifier, the source branch of an inventory source, a Teams tab on organizations, and no Automation Calculator in the Analytics menu.
+
 ## Upgrading to 1.4.0 { #upgrade-140 }
 
 Any 1.x release can be upgraded straight to 1.4.0. Your `AWX` resource needs no changes, and nothing needs to be done by hand afterwards. Read this list first, because some things change on upgrade.

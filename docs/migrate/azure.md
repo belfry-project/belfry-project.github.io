@@ -3,11 +3,11 @@
 These notes belong to the [side by side route](side-by-side.md). They list what is different when your cluster is Azure Kubernetes Service (AKS) and your database is an Azure Database for PostgreSQL flexible server.
 
 !!! success "Status: tested"
-    The side by side route was run on **AKS with Kubernetes 1.36** (two nodes), **Azure Database for PostgreSQL flexible server 15**, Argo CD 3.6, the F5 NGINX Ingress Controller (chart 2.0.0), AWX {{ awx.version }} from the awx-operator chart, and **Belfry 1.3.3-rc.1**: rehearsal, cut-over, and going back. The database was **small** (300 hosts, 12 jobs with long output); big event tables were not tested. **Use Belfry 1.4.0 or newer (1.3.3 at least):** with 1.3.1, users with the system auditor flag and the cloud credential types (AWS, Azure, VMware and others) did not work after the migration. Commands marked *from the documentation* were not run in the test (the test used the Azure REST API).
+    The side by side route was run on **AKS with Kubernetes 1.36** (two nodes), **Azure Database for PostgreSQL flexible server 15**, Argo CD 3.6, the F5 NGINX Ingress Controller (chart 2.0.0), AWX {{ awx.version }} from the awx-operator chart, and **Belfry 1.3.3-rc.1**, and again with **1.4.1-rc.1**: rehearsal, cut-over, and going back. The database was **small** (300 hosts, 12 jobs with long output); big event tables were not tested. **Use Belfry 1.4.0 or newer (1.3.3 at least):** with 1.3.1, users with the system auditor flag and the cloud credential types (AWS, Azure, VMware and others) did not work after the migration. Commands marked *from the documentation* were not run in the test (the test used the Azure REST API).
 
 ## 1. Make the copy: point-in-time restore to a new server
 
-A point-in-time restore always creates a **new server** with the name you give, and does not touch the old one (Azure documentation). In the test it took **about 6 minutes** for the small database (337 s, 368 s and 367 s until the new server was ready). The restore is the longest part of the copy; plan for it.
+A point-in-time restore always creates a **new server** with the name you give, and does not touch the old one (Azure documentation). In the test it took **about 6 minutes** for the small database (337 to 378 seconds until the new server was ready). The restore is the longest part of the copy; plan for it.
 
 *From the documentation* (Azure CLI):
 
@@ -27,8 +27,9 @@ az postgres flexible-server restore --resource-group RG --name belfrypg-rehearsa
 
     Also check the server parameters: they are not copied either. A server with private access can only be restored to private access, and public to public.
 - **Choose the restore time after AWX has fully stopped.** For the cut-over, stop the old AWX first (step 17 of side by side), wait until **no old web or task pod runs**, and only then pick a time later than that. A restore point from before the stop misses the jobs and changes made until then, and the copy is then **missing data**. In the test, stopping the old pods took more than five minutes with Argo CD, so wait; do not guess.
-- **Keep the old server.** Do not delete it, and keep its backups, until the end of your fallback period. Going back is starting the old AWX again on it (128 s in the test).
-- **Time of the window.** The restore of the final copy is part of the downtime: in the test, from the freeze to a usable Belfry took 1328 s (about 22 minutes), of which the restore was 368 s.
+- **Keep the old server.** Do not delete it, and keep its backups, until the end of your fallback period. Going back is starting the old AWX again on it (128 and 135 seconds in the tests).
+- **Time of the window.** The restore of the final copy is part of the downtime. In the test with 1.4.1-rc.1, from the freeze to a usable Belfry took **654 seconds** (11 minutes): 64 for stopping the old AWX, 348 for the restore, 37 for the checks of the copy, and 205 for Belfry with its database migration. With 1.3.3-rc.1 it was 1328 seconds, because the old pods took longer to stop. Do the rehearsal with your own database to know your time.
+- **A new server cannot be restored at once.** A restore that was started right after a server was created did not get ready within an hour. The same restore an hour later took 378 seconds.
 
 ## 2. Rights on the schema `public` (PostgreSQL 15)
 
@@ -128,6 +129,8 @@ kubectl -n belfry-rehearsal get secret awx-tls -o json \
 
 ## 10. What else the test found
 
-- **Users and credentials need Belfry 1.3.3** (auditors, cloud credential types and the variables they inject). See [Use Belfry 1.4.0 or newer](../migrate.md). This run used 1.3.3-rc.1; the main test of the route on 1.4.0-rc.2 did not run on Azure.
-- **API tokens and single sign-on settings were lost in this run** (Belfry 1.3.3-rc.1). From 1.4.0 the migration keeps them, see [Login and API tokens](../migrate.md#login-methods). Tokens worked again on the old AWX after going back.
+- **Users and credentials need Belfry 1.3.3** (auditors, cloud credential types and the variables they inject). See [Use Belfry 1.4.0 or newer](../migrate.md). The first run used 1.3.3-rc.1, the second one 1.4.1-rc.1.
+- **API tokens and single sign-on settings were lost in the run with 1.3.3-rc.1** and kept in the run with 1.4.1-rc.1. From 1.4.0 the migration keeps them, see [Login and API tokens](../migrate.md#login-methods). Tokens worked again on the old AWX after going back.
 - The old AWX's data was equal to the state before the cut-over after going back (checked), and tokens worked there again.
+- **Backups on Azure Disk need Belfry 1.4.1.** Azure Disk is the default storage class of AKS, and a backup of an earlier version ends there with "Permission denied". The AWX operator starts its backup pod in the same way, so expect the same there (not tested). For those, use a volume of Azure Files (class `azurefile-csi`).
+- **A restart of the database server** (58 seconds) gave errors for 12 seconds. The jobs that were running ended with their real result.

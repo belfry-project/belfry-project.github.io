@@ -229,7 +229,7 @@ A map says: when the user matches this trigger, give this right. In the web UI, 
 | `map_type` | Effect |
 |---|---|
 | `is_superuser` | The user is a superuser |
-| `allow` | Login is **refused** when the trigger does not match (`access_denied`) |
+| `allow` | The login is **refused** (`access_denied`) when the user matches none of the `allow` maps of the login method. Without any `allow` map, every user of the provider can log in. |
 | `organization` | Member of the organization in `organization` (a name) |
 | `team` | Member of the team in `team` (a name, with its `organization`) |
 | `role` | The role definition named in `role` (for example `Platform Auditor`), optionally for a given team or organization |
@@ -240,9 +240,39 @@ Triggers:
 - `{"attributes": {"join_condition": "and", "<claim>": {"equals": "..."}}}`: other claims. Operators: `equals`, `contains`, `matches`, `ends_with`, `in`.
 - `{"always": {}}` and `{"never": {}}`.
 
-Notes:
+### Allow only some groups { #allow-maps }
 
-- `revoke: true` takes the right away again when the user no longer matches at a later login. Rights change **only at login**: a user removed from a group at the provider keeps the right until the next login.
+Use **one** `allow` map for "group A or group B", and let it list both groups:
+
+```json
+{"name": "may log in", "authenticator": 1, "map_type": "allow", "revoke": true, "order": 1,
+ "triggers": {"groups": {"has_or": ["belfry-users", "belfry-admins"]}}}
+```
+
+Do not use one `allow` map per group. When a login method has several `allow` maps, the **last** one that applies to the user decides. The maps do not add up. A user who is only in group A is refused when the last map is for group B and has `revoke: true`.
+
+Since 1.4.1, a login method that has at least one enabled `allow` map refuses a user for whom none of its `allow` maps applies, also when `revoke` is `false`. In 1.4.0, such a user was let in, and the documentation said the opposite. After the upgrade, people who were let in this way are refused at their next login. To list your maps, run `awx-manage shell` and enter:
+
+```python
+from ansible_base.authentication.models import AuthenticatorMap
+AuthenticatorMap.objects.filter(map_type__in=['allow', 'is_superuser'], revoke=False).values('id', 'name', 'map_type', 'authenticator_id')
+```
+
+### Take rights back: revoke { #revoke }
+
+- `revoke: true` takes a right away again when the user no longer matches at a later login. The web UI switches it on by default (the switch is called "Take back"). **The API default is `false`.** In scripts and Terraform, always send `"revoke": true` for `is_superuser` and `role` maps, or a person who leaves the group keeps the right.
+- Organization and team maps are cleaned up at each login in any case: a membership that no map gives again is removed.
+
+### Administrator rights { #superuser-maps }
+
+- A login method with at least one enabled `is_superuser` map manages the superuser flag of its users. Since 1.4.1, a user for whom none of these maps applies at login loses the flag, also when `revoke` is `false`. In 1.4.0, the flag stayed for good.
+- This includes a person that an administrator made a superuser by hand, when that person logs in through such a login method. Give the right through a map, or leave the person out of login methods that have an `is_superuser` map. A login method without an `is_superuser` map does not touch the flag.
+- A login never takes over an existing superuser, see [Linking migrated users](#linking).
+- Keep a local superuser as a backup, see [Local administrator as backup](#local-admin).
+
+### Good to know about maps
+
+- Rights change **only at login**: a user removed from a group at the provider keeps the right and the open session until the next login. To end sessions at once, run `awx-manage expire_sessions` (all sessions, or `--user <name>`), or set a maximum session age, see [Security settings](security.md#settings).
 - With Entra ID, groups are GUIDs. With Okta and generic OIDC, they are the names in the claim.
 - If the rights of a user cannot be applied, the login is refused (`roles_failed`) and nothing changes for the user.
 - `GET /api/v2/trigger_definition/` describes the allowed triggers.
