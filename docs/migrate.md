@@ -165,7 +165,10 @@ The operator creates the PVC `awx-before-belfry-claim` for it, unless you set `b
 
 **Only if your `AWX` resource uses an external database** (a `postgres_configuration_secret` of type `unmanaged`). **Not covered by the upgrade test.** With a managed database the old data stays in the old volume until you delete it. With an external database, belfry-operator migrates the database you already have, in place. The migration cannot be reversed, and an AWX {{ awx.version }} pod cannot use a half-migrated database. The snapshot is your only way back.
 
-There is a second reason to stop AWX first: the operator replaces the web and task pods before it runs the migration Job, and it does not scale the old pods down for an external database. Old pods that still run keep writing to the database while the migration changes it.
+Stop AWX yourself before you take the snapshot, so that nothing is written after it. From 1.4.0 the operator also stops the web and task pods itself and waits until they have ended before it runs the migration Job. Older versions did not do that for an external database.
+
+!!! warning "Rehearsing on a copy more than once"
+    The operator remembers a finished migration by the image and by the host, port and name of the database. If you replace the copy by a newer one under the **same** host and name, the operator believes it is migrated already, and Belfry does not start properly. Use a new database name for every copy, or delete the `AWX` resource of the rehearsal and its migration Jobs before you load the new copy.
 
 Do this after the [backup](#2-take-a-backup) has finished, and before you change anything else.
 
