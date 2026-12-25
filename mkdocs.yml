@@ -77,6 +77,7 @@ extra:
     awx_login: "Available since 1.4.0"
     # 1.4.1: web UI gaps closed.
     now_141: "Available since 1.4.1"
+    now_142: "Coming in 1.4.2"
     ui_sns: "Available since 1.4.1"
     ui_galaxy: "Available since 1.4.1"
     ui_branch: "Available since 1.4.1"
