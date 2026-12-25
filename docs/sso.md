@@ -288,7 +288,7 @@ When a login fails, the browser returns to Belfry at `/?auth_failed=<code>`, and
 | `access_denied` | An `allow` map did not match. |
 | `identity_changed` | The settings of the provider changed since this user last logged in (for example another issuer). An administrator must check the link. |
 | `roles_failed` | The rights of the user could not be updated, so the login was refused. Try again, then check the log. |
-| `provider_unavailable` | The provider could not be reached (network, proxy, DNS), or answered with an error. |
+| `provider_unavailable` | The provider could not be reached (network, proxy, DNS), or answered with an error. It is also the code when the certificate of the provider is refused, for example when its CA has no `keyUsage` extension: the reason is in the log of the web pod (see [Migrating](migrate.md#before-switch)). |
 | `provider_misconfigured` | The answer of the provider does not match the settings: another issuer, the wrong cloud, or no stable user ID in a SAML response. |
 | `site_url_misconfigured` | The setting **Base URL of the service** (`TOWER_URL_BASE`) is empty, the placeholder `https://platformhost`, not https, or has no host, so Belfry cannot build a valid callback address. Set it to the https address of Belfry (Settings, System). Changing it also changes the callback URL of login methods that did not get one by hand: update the redirect URL at the provider. |
 | `account_conflict` | The user could not be created. |

@@ -83,7 +83,7 @@ changes:
       on the AWX resource is now the limit itself. The ingress controller has a limit of
       its own.
     links:
-      - belfry-project/belfry-operator#81
+      - belfry-project/belfry-operator#82
 
   - category: fixes
     title: Databases from AWX get their migration history repaired
@@ -91,7 +91,7 @@ changes:
       awx-manage migrate repairs the migration history of the OAuth 2 provider in a
       database that came from AWX 24.6.1 before it migrates. Nothing to do.
     links:
-      - belfry-project/belfry#123
+      - belfry-project/belfry#124
 
   - category: fixes
     title: Login methods refuse a wrong site address
@@ -155,7 +155,7 @@ changes:
       create_oauth2_token. Users of single sign-on cannot use tokens unless the setting
       ALLOW_OAUTH2_FOR_EXTERNAL_USERS is on. OAuth applications are not part of this.
     links:
-      - belfry-project/belfry#80
+      - belfry-project/belfry#104
       - belfry-project/belfry-ui#33
     urls:
       - title: API tokens
