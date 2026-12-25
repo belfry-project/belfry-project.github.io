@@ -77,11 +77,12 @@ extra:
     awx_login: "Available since 1.4.0"
     ui_sns: "Not planned yet"
     ui_galaxy: "Not planned yet"
+    # Left out on purpose, in favour of OIDC (Okta, Entra ID) and SAML.
+    github: "Not planned"
+    ldap: "Not planned"
+    radius: "Not planned"
+    tacacs: "Not planned"
     # Not planned yet: no date, no promise.
-    github: "Not planned yet"
-    ldap: "Not planned yet"
-    radius: "Not planned yet"
-    tacacs: "Not planned yet"
     oauth_apps: "Not planned yet"
     token_module: "Not planned yet"
     import_settings: "Not planned yet"

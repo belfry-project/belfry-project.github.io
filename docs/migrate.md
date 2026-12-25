@@ -110,7 +110,7 @@ A good CA shows `CA:TRUE` under Basic Constraints (critical), `Certificate Sign`
 
 **A version before 1.4.0 deletes all of this for good.** The migration of Belfry 1.0.0 to 1.3.3 removes the login settings, the LDAP distinguished names, the user links, the API tokens and the OAuth applications, and cannot be reversed. A database that was already migrated with such a version cannot be repaired. If you must migrate with an older version, save the settings first: in AWX {{ awx.version }} an administrator can read the values with `GET /api/v2/settings/all/`. Secrets (the LDAP bind password, client secrets, the SAML private key) are shown as `$encrypted$`, so get those from your own password store. With the [side by side route](migrate/side-by-side.md) the old AWX keeps its settings and tokens in any case.
 
-**If your organization depends on LDAP, RADIUS or TACACS+, wait** until Belfry supports it, or move to OIDC or SAML at your identity provider first. Your AWX keeps working.
+**If your organization depends on LDAP, RADIUS or TACACS+, move to OIDC or SAML at your identity provider first.** Belfry leaves these login methods out on purpose and does not plan them.
 
 ## What the upgrade test covers { #what-the-upgrade-test-covers }
 

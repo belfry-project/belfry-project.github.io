@@ -13,7 +13,7 @@ It answers five questions:
 !!! abstract "For the decision maker"
     - **What it brings:** current, supported software, two years of fixes, signed and scanned images, new API and UI features. Your playbooks, API paths and `AWX` resource stay the same.
     - **Main risks:** a newer ansible-core ({{ release.ansible_core }}) can change playbook behaviour, the managed database is copied to PostgreSQL 18 with downtime, and some login methods are missing.
-    - **When to move:** use 1.4.0 or newer (1.3.3 is the minimum). It has single sign-on (OIDC, Okta, Entra ID, SAML) and API tokens, and it keeps your old login settings and tokens when you migrate. If you need LDAP, RADIUS or TACACS+, do not move yet.
+    - **When to move:** use 1.4.0 or newer (1.3.3 is the minimum). It has single sign-on (OIDC, Okta, Entra ID, SAML) and API tokens, and it keeps your old login settings and tokens when you migrate. LDAP, RADIUS and TACACS+ login are not planned: move those users to OIDC or SAML first.
     - **How to go back:** for production, move side by side on a copy of the database and leave the old AWX untouched. Going back is then switching back to it.
 
 !!! info "Version status"
@@ -113,7 +113,7 @@ The upgrade changes the database. What happens to your login data depends on the
 
 If you migrate to a version older than 1.4.0, save your login settings first (`GET /api/v2/settings/all/` as an administrator). Secrets show as `$encrypted$`, so get them from your password store. The [migration guide](migrate.md) lists the steps.
 
-Users who logged in with LDAP, RADIUS, TACACS+ or SAML in AWX have no usable password. If they now log in through OIDC or SAML, turn on "Link existing users" for that login method so that they keep their old user ([how](sso.md#linking)). Users of LDAP, RADIUS or TACACS+ have no login method in Belfry yet: until then an administrator must give them a local password, or they cannot log in.
+Users who logged in with LDAP, RADIUS, TACACS+ or SAML in AWX have no usable password. If they now log in through OIDC or SAML, turn on "Link existing users" for that login method so that they keep their old user ([how](sso.md#linking)). Users of LDAP, RADIUS or TACACS+ need a login through OIDC or SAML, or a local password from an administrator. Without one of these they cannot log in.
 
 ## 4. What is new or better
 
@@ -256,12 +256,12 @@ Belfry runs like AWX on several nodes, and we tested it on three nodes (Belfry 1
 
 ## 6. What is missing
 
-We prefer to say this plainly. "Not planned yet" means: no date and no promise.
+We prefer to say this plainly. "Not planned yet" means: no date and no promise. "Not planned" means: left out on purpose.
 
 | Missing | Effect | Status and plan |
 |---|---|---|
 | **LDAP, RADIUS, TACACS+, GitHub and Google-specific login, and OAuth applications.** The other login methods are back. | See the rows below | OIDC, Okta, Entra ID, SAML, tokens and login screens: {{ status.oidc }}. Set-up: [Single sign-on](sso.md), [API tokens](api-tokens.md). |
-| **LDAP, RADIUS and TACACS+ login** | Blocker for users of these | {{ status.ldap }}. A way to import the old settings: {{ status.import_settings }}. If you use LDAP, think about moving to OIDC or SAML at your identity provider. |
+| **LDAP, RADIUS and TACACS+ login** | Blocker for users of these | {{ status.ldap }}. A way to import the old settings: {{ status.import_settings }}. Belfry leaves these out in favour of OIDC (Okta, Entra ID and others) and SAML. Most identity providers can offer OIDC or SAML for the users of an LDAP directory. |
 | **GitHub login** and **Google login** | Blocker for users of these | GitHub: {{ status.github }}. Google: {{ status.google }}. |
 | **OAuth applications** | Blocker if other programs use your Belfry as a login provider | {{ status.oauth_apps }}. The data is kept at migration ({{ status.keep_old_data }}). |
 | **`awx.awx.token` module** | Medium | {{ status.token_module }}. For service accounts, an administrator with shell access creates the token with `awx-manage create_oauth2_token --user <name>` (see [API tokens](api-tokens.md#service-accounts)). |
@@ -295,7 +295,7 @@ A short list. The [migration guide](migrate.md) has the detail, the commands and
 
 - [ ] Log in as `admin` and as an ordinary local user. Compare the object counts.
 - [ ] Run a project sync and a job that uses a credential. Send a test notification.
-- [ ] Set up single sign-on ([Single sign-on](sso.md)) and link the migrated users, or give a local password to users who used LDAP, RADIUS or TACACS+, until their login method is back.
+- [ ] Set up single sign-on ([Single sign-on](sso.md)) and link the migrated users, or give a local password to users who used LDAP, RADIUS or TACACS+, because these login methods do not come back.
 - [ ] Check that scripts with AWX tokens still work after the migration (personal tokens are imported), and move automation to tokens of a local service account ([API tokens](api-tokens.md#service-accounts)).
 - [ ] After single sign-on is available: create a login method, test it with one person, and only then tell everyone. Keep one local administrator.
 - [ ] Check the [troubleshooting page](troubleshooting.md) if something fails.
