@@ -1,13 +1,12 @@
 # Change the secret key
 
-!!! warning "Draft"
-    This procedure has been run on a cluster in both directions (changing the key and going back). One more complete run follows before this page is final. Do not publish before the final.
-
 The secret key encrypts the secrets in the database: the secret fields of credentials, the passwords of notification templates, password survey answers, secret settings, and (from 1.4.0) the client secrets of login methods, the private key of a SAML login method and stored data of login links. On Kubernetes the key lives in the Secret `<name>-secret-key` (key `secret_key`), which the pods mount as `/etc/tower/SECRET_KEY`. The command `awx-manage regenerate_secret_key` re-encrypts the database in one transaction, but it **does not change the Secret**. If the database and the Secret do not match, every encrypted value is unreadable. Change both, in this order.
 
 You need this when the key was exposed, for example when people who may not read Secrets could read their metadata (before 1.4.0 the operator wrote the key into an annotation), or when your policy requires rotation.
 
 Replace `NS` with the namespace and `NAME` with the name of your `AWX` resource. With `secret_key_secret` in the `AWX` resource, the Secret has that name instead, and its source of truth (for example Git) must get the new key too.
+
+This procedure was tested on a cluster with Belfry 1.4.0-rc.2: changing the key, both ways back, and all checks at the end.
 
 ## Before you start
 
@@ -59,7 +58,7 @@ Do not use `kubectl apply` for this Secret: it stores a readable copy of the key
 kubectl -n NS delete pod -l app.kubernetes.io/name=NAME-task
 ```
 
-All users are logged out: sessions are signed with the key (to be checked in the test).
+All users are logged out and have to log in again. In our test with a small database Belfry was unavailable for two and a half minutes.
 
 **5. Check.**
 
