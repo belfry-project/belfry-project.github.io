@@ -91,6 +91,45 @@ If something goes wrong, see [Troubleshooting](troubleshooting.md#the-migration-
 
 With `auto_upgrade: false` in an `AWX` resource, the operator leaves a running instance alone. To upgrade it later, set `auto_upgrade: true`, wait for the upgrade, and set it back. See [auto upgrade](https://belfry-project.github.io/docs/operator/user-guide/advanced-configuration/auto-upgrade.html) in the operator reference.
 
+## Going back to an older version { #going-back }
+
+Going back needs the database from before the upgrade when the newer version changed it. Between 1.4.1 and 1.4.2 there are no database changes. After going back, the new task pod can find the record of a newer task pod that is gone. It then stops its work, although it looks healthy: no job and no notification runs. The log of the task pod says `reports version ... shutting down`.
+
+These steps start the work again:
+
+1. Find the name of the old task pod in that log line, and remove its record. Run this in the new task pod:
+
+    ```bash
+    awx-manage deprovision_instance --hostname=<name of the old task pod>
+    ```
+
+2. Delete the new task pod. Kubernetes starts another one.
+3. Check that all programs of the task pod say `RUNNING`:
+
+    ```bash
+    supervisorctl -c /etc/supervisord_task.conf status
+    ```
+
+Work that waited in the meantime then starts by itself.
+
+## Upgrading to 1.4.2 { #upgrade-142 }
+
+Any 1.x release can be upgraded straight to 1.4.2. Your `AWX` resource needs no changes. If you come from 1.4.0 or older, follow [Upgrading to 1.4.1](#upgrade-141) too.
+
+**Measured upgrade times** (small database, test cluster): 1.4.1 to 1.4.2 took 0 seconds without service with an external database, and about 64 seconds with a managed database (four instances upgraded at the same time). There are no database migrations between 1.4.1 and 1.4.2.
+
+**Before the upgrade**
+
+1. [Take a backup](backup-restore.md#taking-a-backup).
+2. **Check if users open Belfry over plain http.** The operator sends the login cookies over https only when the `AWX` resource shows that every way in uses https: a route, or an ingress with a TLS secret for every host. People who use the same address over http can then no longer log in there. Use https, or set `session_cookie_secure: "false"` and `csrf_cookie_secure: "false"` in the `AWX` resource. A value that you set yourself always wins. If TLS ends in front of the ingress, nothing changes; set `"true"` yourself to protect the cookies.
+3. Remove `LOCAL_STDOUT_EXPIRE_TIME` from your extra settings, if you have it. It does nothing any more.
+
+**After the upgrade**
+
+1. Look at `sessionCookieSecure` and `csrfCookieSecure` in the status of the `AWX` resource. They show the value and the reason.
+2. Send a test notification to your destinations. A send fails after 30 seconds without an answer. Raise `NOTIFICATION_SEND_TIMEOUT` (Settings, System) for a slower destination.
+3. If you made your own Service or PodMonitor for the metrics of the operator, you can use the Service of the operator again.
+
 ## Upgrading to 1.4.1 { #upgrade-141 }
 
 Any 1.x release can be upgraded straight to 1.4.1. Your `AWX` resource needs no changes. 1.4.1 fixes security problems, so **we recommend it to everyone**. Read the lists below first: three things can stop a job or a login after the upgrade.

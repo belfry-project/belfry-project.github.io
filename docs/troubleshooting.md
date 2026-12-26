@@ -116,6 +116,18 @@ A job or a credential test of an external credential fails with a message like "
 
 A test that says "The connection settings (...) differ from the saved ones, so the saved secrets are not used" needs the secret fields entered again, because the URL or another connection field was changed.
 
+## A notification fails { #notifications }
+
+Open the notification under **Notifiers**, or `/api/v2/notifications/<id>/`. The field `error` has the reason.
+
+| You see | Likely cause | What to do |
+|---|---|---|
+| `the destination did not answer in time` | The destination is slow, or something between the pods and the destination drops the connection | Try the address from the task pod. For a slow destination, raise `NOTIFICATION_SEND_TIMEOUT` (Settings, System). |
+| `Connection refused`, `the host name could not be resolved` or `Cannot resolve notification URL hostname` | Wrong address or port, or DNS in the cluster | Check the address from the task pod. |
+| `certificate verify failed: unable to get local issuer certificate` | The certificate authority is not in the trust bundle. The message is the same when it **is** there but has no `keyUsage` extension with `Certificate Sign`. | Add the authority with `bundle_cacert_secret`. If it is there, [check the certificate](migrate.md#before-switch) and issue it again. |
+| The address is refused because it is internal | The destination is not a public address | Add it to `NOTIFICATION_IP_ALLOW_LIST` ([details](migrate.md#before-switch)). |
+| The default text arrives, not your own message | Your message has an error with the data of this job | The log of the task pod says `could not be rendered`, with the name of the template and the error. |
+
 ## What to include in a bug report
 
 Open an issue in [belfry](https://github.com/belfry-project/belfry/issues), or in [belfry-operator](https://github.com/belfry-project/belfry-operator/issues) if the operator, a backup or a restore is the problem. For a vulnerability, see [Security](security.md) and do not open an issue. Include:
