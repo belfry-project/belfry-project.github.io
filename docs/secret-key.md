@@ -8,6 +8,13 @@ Replace `NS` with the namespace and `NAME` with the name of your `AWX` resource.
 
 This procedure was tested on a cluster with Belfry 1.4.0-rc.2: changing the key, both ways back, and all checks at the end.
 
+!!! danger "Known problems up to and including 1.4.2: wait if you can"
+    The command misses some values. If you do not have to change the key now, wait for a release that fixes this. If the key was exposed, change it, and do the [repair steps](#repair) right after.
+
+    - **Password survey answers that are saved in schedules, in the steps of workflow templates and in old jobs** stay encrypted with the old key. Such a schedule starts no jobs any more, and only the log shows an error (`InvalidToken`). An old job with such an answer cannot be relaunched.
+    - **One workflow with such a step stops all workflows**, until you cancel that workflow job.
+    - **Credentials with "Prompt on launch"** for a password lose that setting. Jobs start without asking for the password.
+
 ## Before you start
 
 1. **Back up.** Take an `AWXBackup` (see [Backup and restore](backup-restore.md)). With an external database also take your own database dump. Save the old key separately: `kubectl -n NS get secret NAME-secret-key -o jsonpath='{.data.secret_key}' | base64 -d > old-secret-key`. Keep the file as safe as the key itself. The backup is your way back to the state before the change.
@@ -66,7 +73,24 @@ All users are logged out and have to log in again. In our test with a small data
 - Run a job that uses a credential with a password or key, and test a credential with an external lookup.
 - Send a test notification of a template with a password.
 - Look at the logs of web and task for `InvalidToken` or `decrypt` errors: there should be none.
+- Do the [repair steps](#repair), then run a schedule and a workflow.
 - Delete `old-secret-key` when you are sure, and keep the new key in a safe place and in your backups.
+
+## Repair the values that the command misses { #repair }
+
+Needed up to and including 1.4.2. **Before** you change the key, make two lists:
+
+- The schedules and the workflow template steps that have an answer to a survey question of the type password. You need the answers themselves too: Belfry does not show them.
+- The credentials with "Prompt on launch" for a password, a key passphrase, a privilege escalation password or a vault password. After the change you cannot see which ones they were.
+
+**After** the change:
+
+1. Cancel workflow jobs that hang, if the log of the task pod shows `InvalidToken`.
+2. Open each schedule and each workflow step of the first list, enter the password answer again, and save.
+3. Open each credential of the second list, turn "Prompt on launch" on again, and save. With the API, send **all** `inputs` of the credential: `ASK` for the fields to prompt for, `$encrypted$` for the other secret fields, and the other values as they were. Fields that you leave out are deleted.
+4. Launch old jobs with a password answer again from their template. A relaunch does not work.
+
+Keep the old key until you have checked all of them.
 
 ## The way back
 
@@ -76,7 +100,7 @@ All users are logged out and have to log in again. In our test with a small data
 
 ## What the command covers, and what not
 
-Re-encrypted: credentials, notification templates, the start arguments of jobs, secret settings (also the archived login settings), password survey answers in templates and jobs, and from 1.4.0 the secret fields of login methods (client secret of Okta, Entra ID and OIDC, the private key of SAML) and the stored data of login links.
+Re-encrypted: credentials, notification templates, the start arguments of jobs, secret settings (also the archived login settings), password survey answers in templates and jobs (not those in schedules, workflow steps and saved launch settings, see [Repair](#repair)), and from 1.4.0 the secret fields of login methods (client secret of Okta, Entra ID and OIDC, the private key of SAML) and the stored data of login links.
 
 Not touched, because they do not depend on the key: API tokens (stored as a hash), passwords of users (hashed), the Secrets of the operator (database and admin password, receptor certificates). A leaked database password or admin password is changed separately.
 
