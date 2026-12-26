@@ -22,6 +22,92 @@ categories:
 
 changes:
   - category: fixes
+    title: A notification cannot hold up jobs any more
+    description: >-
+      A destination that never answers blocked a background worker for up to 30 minutes, and in
+      AWX 24.6.1 without a limit. A send now fails after 30 seconds (NOTIFICATION_SEND_TIMEOUT),
+      with the reason. An error in a custom message no longer affects the job or the workflow:
+      the default message is sent.
+    links:
+      - belfry-project/belfry#137
+      - belfry-project/belfry#144
+
+  - category: fixes
+    title: Grafana notifications without a dashboard or panel work
+    description: >-
+      Notifications failed when the template was made through the API or a playbook without
+      dashboardId and panelId, since 1.0.0.
+    links:
+      - belfry-project/belfry#137
+
+  - category: fixes
+    title: Notifications that got lost at a restart are sent after all
+    description: >-
+      A test notification in the first seconds after a restart could stay pending for ever. It
+      is sent within a few minutes now, and only once.
+    links:
+      - belfry-project/belfry#138
+
+  - category: fixes
+    title: Clear messages for a name in use and for a missing credential field
+    description: >-
+      Copying an object to a name that exists showed the text of the database, and the test of
+      an external credential showed only the name of the missing field.
+    links:
+      - belfry-project/belfry#138
+
+  - category: fixes
+    title: Job output is downloaded in parts
+    description: >-
+      The web process held the whole output in memory during a download.
+    links:
+      - belfry-project/belfry#141
+
+  - category: fixes
+    title: Every backup has its own directory
+    description: >-
+      Two backups that started in the same second wrote into the same directory. Deleting a
+      namespace with an AWXBackup no longer waits for the operator, unless
+      clean_backup_on_delete is on.
+    links:
+      - belfry-project/belfry-operator#92
+
+  - category: fixes
+    title: The metrics Service of the operator finds its pod again
+    description: >-
+      The Service selected a label that the operator pod does not have, so a ServiceMonitor
+      found nothing.
+    links:
+      - belfry-project/belfry-operator#92
+
+  - category: fixes
+    title: A leftover LDAP certificate field no longer keeps the pods from starting
+    description: >-
+      Belfry has no LDAP login. The ldap_* fields are ignored, and the status of the AWX
+      resource says so.
+    links:
+      - belfry-project/belfry-operator#92
+
+  - category: features
+    title: The operator sends the login cookies over https only when it can
+    description: >-
+      session_cookie_secure and csrf_cookie_secure have the new default auto: on when the AWX
+      resource shows that every way in uses https, otherwise unchanged. The status shows the
+      result and the reason. A new option keeps the Kubernetes token out of the web pod.
+    links:
+      - belfry-project/belfry-operator#95
+
+  - category: support
+    title: Receptor 1.6.11, and newer pip and setuptools
+    description: >-
+      The parts that connect the nodes and install Python packages are up to date. Older
+      execution environments and nodes keep working.
+    links:
+      - belfry-project/belfry#142
+      - belfry-project/belfry-ee#29
+      - belfry-project/image-mirror#14
+
+  - category: fixes
     title: The login page does not stay empty until a reload
     description: >-
       On a first visit, the login page could stay empty until the browser page was reloaded
