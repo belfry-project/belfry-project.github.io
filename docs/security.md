@@ -30,6 +30,7 @@ The full policy is [SECURITY.md](https://github.com/belfry-project/.github/blob/
 | `TRUSTED_PROXY_HOPS` (1.4.1) | `1` | How many reverse proxies in front of Belfry append the address of their peer to `X-Forwarded-For`. The client address is the entry that many places from the right. See [below](#client-address). |
 | `SESSION_ABSOLUTE_AGE` (1.4.1) | `0` (off) | Seconds after which a session ends, however often it is used. With `0`, a session that is used at least every `SESSION_COOKIE_AGE` seconds (30 minutes) never ends. A session that exists when you turn this on starts counting at its next request. |
 | `NOTIFICATION_IP_ALLOW_LIST` | empty list | Hosts that webhook, Mattermost, Rocket.Chat and Grafana notifications may reach although they are not public addresses. Since 1.4.1, every address that is not a public (global) address is refused unless it is listed, including the shared address space `100.64.0.0/10`. See [Migrating](migrate.md#before-switch). |
+| `CREDENTIAL_LOOKUP_TIME_LIMIT` (1.4.3) | `60` | Seconds (5 to 600) that a lookup in an external vault may take. See [Troubleshooting](troubleshooting.md#lookup-time). |
 | `JOB_EVENT_DB_OUTAGE_TOLERANCE` (1.4.1) | `1800` | Seconds that the callback receiver keeps job events in memory and retries when the database is not available. After that it drops them and logs how many. |
 
 ### Lookups with the identity of Belfry { #ambient-identity }

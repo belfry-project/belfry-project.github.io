@@ -30,6 +30,18 @@ load nothing from other sites.
 
 Scripts can send a username and password, or from Belfry 1.4.0 an API token in the header `Authorization: Bearer <token>`: see [API tokens](api-tokens.md).
 
+## Export and import { #export-import }
+
+`awx export` and `awx import` move objects between instances. Since 1.4.3:
+
+- **Export** includes the roles of users and teams. Roles that are given through a custom role definition cannot be exported. The command says how many there are.
+- **Import** goes on after an error in one object. The message names the object, and the exit code says that something failed.
+- A survey with a password question is imported **without the default of that question**, with a warning.
+- New users are created with a **random password that is not shown**, with a warning. Set a password, or let them use single sign-on. Their roles are kept.
+- Shared labels, credentials of teams and schedules of inventory sources are imported. A manual project no longer waits 5 minutes.
+
+The module `awx.awx.inventory` reports no change when nothing changes, also in check mode. The `awx` command prints all output with `--monitor`, and `--action-timeout` ends with exit code 3 when the time is over.
+
 ## Browsable API
 
 Open `https://<your Belfry server>/api/` in a browser to browse the API page by page:

@@ -35,6 +35,14 @@ For the choices around backups of an external database, see [Planning](planning.
 kubectl explain awxbackup.spec
 ```
 
+### When a backup fails, and special cases (1.4.3)
+
+- A backup that fails removes the directory it made (only that one) and says so. The `Failure` condition holds the exit code and the last lines of the error of `pg_dump`, with the password replaced.
+- The backup contains the image pull secrets that the `AWX` resource names in `image_pull_secrets`. A Secret that does not exist is a warning in the log of the operator and in `status.backupWarnings`, and the backup goes on.
+- **No task pod.** The setting `precreate_partition_hours` (default 3, in the `AWXBackup`) needs a running task pod, because it runs `awx-manage precreate_partitions` there. In 1.4.3 a backup of an instance without a running task pod (stopped, or crashing) goes on without precreating the partitions and says so. In 1.4.2 and older the backup fails there. Workaround for those versions: set `precreate_partition_hours: 0` in the `AWXBackup`.
+- A backup or restore ends when the database does not answer, with a connect timeout and keepalives. A large backup has no time limit.
+- **Encrypted connections.** Backups and restores use the `sslmode` of the database Secret. With `verify-ca` and `verify-full`, the certificate of the database is checked against the public certificate authorities and those in `bundle_cacert_secret`, as the application does.
+
 ## Copying a backup off the cluster
 
 A backup in a PVC in the same namespace does not protect you against losing the cluster or the namespace. Copy it somewhere else, for example with a temporary pod that mounts the backup PVC (the name is in `status.backupClaim` of the backup):
@@ -87,6 +95,10 @@ The restore is done when the status shows `restoreComplete: true`. The operator 
     In these versions, an `AWXRestore` created a few seconds after the `AWX` resource of the same name was deleted could hang for up to 24 hours: the operator was still working on the deleted resource and the two waited for each other. **Workaround:** restart the operator pod, for example `kubectl -n NS rollout restart deployment/awx-operator-controller-manager` (check the name of your operator deployment with `kubectl -n NS get deployment`). The restore then completes by itself (about 2 minutes in our test). Belfry 1.4.0 fixes this: the run of the deleted resource ends, and the new one gets its own run.
 
 If a restore fails, for example because the backup PVC was not reachable, fix the cause: the operator retries the `AWXRestore` on its own. You can also delete it and apply it again, or restore into the same instance with a new `AWXRestore`. Before restoring, the operator drops and recreates the database it manages, so a database that a failed restore left half-filled, or the database of an existing instance, is replaced by the backup. This is new in 1.2.0 ([belfry-operator#35](https://github.com/belfry-project/belfry-operator/pull/35)); with 1.1.0 and earlier, and with awx-operator, such a restore fails with `cannot drop inherited constraint`. An external database (`postgres_configuration_secret` with `type: unmanaged`) is not dropped unless you set `force_drop_db: true` in the `AWXRestore`.
+
+**While a restore runs or has failed (1.4.3).** An `AWX` resource does not start, and does not change, while an `AWXRestore` for the same instance is not complete, so it never starts on a half restored database. `status.waitingForRestore` of the `AWX` resource names the `AWXRestore` that it waits for. If that restore failed, fix the cause, or delete the failed `AWXRestore` to end the wait. When a restore fails **before** it changed the database, the instance runs again with the data it had. When the database may be half restored, the instance stays idle (`idle_deployment: true`), and `status.instanceIdle` of the `AWXRestore` says what to do. When the database is good again, set `idle_deployment` to `false` in the `AWX` resource.
+
+**Secrets and migration (1.4.3).** The Secrets of a backup are restored byte for byte, also a value with a line break at the end, leading spaces or a carriage return. After a restore into an existing instance, the finished migration Jobs of the instance are removed, so the database migration runs again for the restored data. A backup that is not complete gives a message that says so.
 
 To restore from a backup that is not an `AWXBackup` resource any more, set `backup_pvc` and `backup_dir` instead of `backup_name`.
 

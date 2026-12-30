@@ -93,7 +93,7 @@ With `auto_upgrade: false` in an `AWX` resource, the operator leaves a running i
 
 ## Going back to an older version { #going-back }
 
-Going back needs the database from before the upgrade when the newer version changed it. Between 1.4.1 and 1.4.2 there are no database changes. After going back, the new task pod can find the record of a newer task pod that is gone. It then stops its work, although it looks healthy: no job and no notification runs. The log of the task pod says `reports version ... shutting down`.
+Going back needs the database from before the upgrade when the newer version changed it. Between 1.4.1 and 1.4.2, and between 1.4.2 and 1.4.3, there are no database changes. After going back, the new task pod can find the record of a newer task pod that is gone. It then stops its work, although it looks healthy: no job and no notification runs. The log of the task pod says `reports version ... shutting down`.
 
 These steps start the work again:
 
@@ -111,6 +111,74 @@ These steps start the work again:
     ```
 
 Work that waited in the meantime then starts by itself.
+
+**What 1.4.3 changed.** These changes only help when the version you go back **to** is 1.4.3 or newer, because the check runs in the older pod:
+
+- A task pod that finds another node with a newer version no longer stays idle until you restart it. Its container ends and Kubernetes starts it again, until the record of the other node is about two minutes old. After that the pod goes on without help. You can see this in the number of restarts, and the instance shows the reason. In our test the first waiting job started almost 4 minutes after the pod found the newer record. A job that runs at the moment the pod stops fails, and you launch it again. Before, the pod looked healthy and did nothing.
+- The record of a node that is marked as unavailable is ignored. The record of a pod that was stopped normally gets that mark only after about two minutes without a heartbeat, so the new task pod can restart a few times in that period.
+
+When you go back to 1.4.2 or older, the steps above still apply.
+
+## Upgrading to 1.4.3 { #upgrade-143 }
+
+Any 1.x release can be upgraded straight to 1.4.3. Your `AWX` resource needs no changes. If you come from 1.4.0 or older, follow [Upgrading to 1.4.1](#upgrade-141) too. There are no database migrations between 1.4.2 and 1.4.3.
+
+**Measured upgrade times** (small database, test cluster): 1.4.2 to 1.4.3 took 0 seconds without service with an external database, and 71 and 77 seconds in two tests with a managed database.
+
+**Before the upgrade**
+
+1. [Take a backup](backup-restore.md#taking-a-backup).
+2. **Did you change the secret key with 1.4.2 or older?** Some values may still be encrypted with the old key. Look in the log of the task pod for `InvalidToken`, and see if a credential lost "Prompt on launch". After the upgrade, run the check and the repair of [Change the secret key](secret-key.md#repair). Keep the file with the old key until then.
+3. **Look at your workflows.** A step that waits for **all** its parents now counts a parent that ended with `error` or `canceled`, or whose template was deleted, as failed. The step runs only on a path for failure or "always". Before, such a step could run on a success path. Check workflows with convergence "all".
+4. **Look at scripts that use the `awx` command.** `--action-timeout` now ends with exit code 3 when the time is over (before: 0). An option that does not exist is an error in `list` commands (exit code 2) and a warning in other commands. `--monitor` prints all output.
+5. **Look at scripts that read the text output of jobs.** In the text formats and downloads of job output (for example `?format=txt`), backslashes and tabs are shown as they are. If a script removes the doubled backslashes, remove that step.
+6. **Look at projects with a branch, tag or commit that is gone.** A project update now fails with a message when it no longer exists at the remote. Before, the update used the old copy and said successful. Jobs that start with such an update fail too.
+7. **Look at playbooks that use the `awx.awx` collection.** After an answer with status 500, 502, 503 or 504, a module no longer sends a request again when that request creates or starts something (a launch, a project update, a copy). It stops with a message. Check the result in Belfry before you run it again. Reads, and changes that give the same result when sent twice, are still repeated. `max_retries: 0` repeats nothing.
+8. **Look at webhook notifications.** More of them show as **failed**, which is correct: a body that is not valid JSON (the message names the place of the error; write values with the filter `tojson` and without quotes around them, see [Troubleshooting](troubleshooting.md#notifications)), an answer other than 200 to 299, and a notification without recipients. Before, they were shown as successful.
+9. **GitHub webhooks.** A `ping` from GitHub gets an answer and starts no job. A signature header in a wrong form gives 403, and a missing delivery header gives 400. The same delivery that arrives twice at once starts one job.
+10. **GitLab webhooks.** Belfry starts a job for every kind of event that the webhook sends, and sends the status of the job back to the commit. Turn on only the events that you need, normally push, tag push and merge request events. A **pipeline event** can start extra jobs, because the status that Belfry sends can cause a new pipeline event.
+11. **Helm chart.** A user name, password, host or name in your values file that is a number or `true`/`false` without quotes now stops `helm upgrade` with a message that names the value. Helm changes such values (`0123` or `12345678`). Put the value in quotes, or use `--set-string`. Values with `#`, `:` or `{` are kept as typed now. Before, a part could be cut off without an error.
+12. **Look at inventory sources from a project whose path starts with `/`.** The path must stay inside the project. An absolute path is refused when you save it, and an existing source with one fails its next update with a message. Links in the project that point outside it are refused too. Use the path from the root of the project, for example `inventories/production.yml`. An empty path and `/` alone still mean the root of the project.
+13. **Look at values that start with a dash.** A branch, refspec or address of a project, a playbook name and the limit of an ad hoc command are refused when they start with `-`. A project or job with such a saved value fails with a message.
+14. **Look at the settings of external logging** (Settings, Logging). The host, port, user, password, folder and limits are checked now. When a saved value is not valid, external logging stays **off** and the log of the pod names the setting. Correct the value and save it.
+
+**New settings** (Settings, System)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `CREDENTIAL_LOOKUP_TIME_LIMIT` | `60` (5 to 600) | Seconds that a lookup in an external vault may take, with its login and retries. A job whose lookup takes longer fails and names the credential and the field. Before, a job could wait about 20 minutes for Azure Key Vault. AWS Secrets Manager keeps its own limits. |
+| `NOTIFICATION_MAX_HOSTS` | `500` (0 lists all) | A notification message lists at most this many hosts, those that failed first. The value `hosts_left_out` tells how many were left out. `host_status_counts` still counts all hosts. |
+| `NOTIFICATION_SEND_TIMEOUT` | `30` (maximum 3600) | Unchanged default. A larger value that you saved earlier keeps working. IRC keeps to it now too. |
+
+**Checks that run by themselves now**
+
+- A job that was handed over but never started is marked as failed after about 10 minutes. The explanation says that it can be launched again.
+- An inventory that stays marked for deletion is deleted by a check every 5 minutes. The folder of a deleted project is removed later when the first try was lost (a check every 3 hours, only folders of which Belfry recorded the deletion). The receptor configuration is checked every 10 minutes.
+- A copy of an inventory, workflow or credential is refused with "try again in a moment" (status 503) when no task pod answers. Before, the copy could stay empty.
+
+**Operator and backups** (belfry-operator 1.4.3)
+
+- A failed backup removes its unfinished directory and shows the last lines of the error, without the password.
+- A backup works when no task pod runs, and contains the image pull secrets that the `AWX` resource names. A missing Secret that a restore does not need is a warning in `status.backupWarnings`.
+- An `AWX` resource does not start while an `AWXRestore` for it has not completed, also when that restore failed. `status.waitingForRestore` says which one. To end the wait, delete the failed `AWXRestore`.
+- When a restore fails before it changed the database, the instance runs again. When the database may be half restored, the instance stays idle (`idle_deployment: true`), and the status of the `AWXRestore` (`instanceIdle`) says what to do.
+- After a restore into an existing instance, the database migration runs again.
+- Backups and restores end when the database does not answer. A large backup has no time limit.
+- Backups and restores use the `sslmode` of the database Secret. With `verify-ca` and `verify-full` they check the certificate of the database against the public certificate authorities and those of `bundle_cacert_secret`. When the check fails, the backup fails with the message of `pg_dump`. A `sslmode` that does not exist is refused before anything runs.
+
+**Logins through an external login method**
+
+- A session ends when its login method is switched off or deleted, or when the link of the user to it is removed. This takes at most about 15 seconds. API tokens are not affected.
+- Sessions from before the upgrade do not say which method they came from. They stay valid as long as the user is linked to at least one login method that is on.
+- While local login is off, an administrator cannot switch off the method of their own session, unless they are linked to another method that is on.
+
+**After the upgrade**
+
+1. If you use Vault or Azure Key Vault, run a job that uses a lookup. A lookup that needs more than 60 seconds fails now. Raise `CREDENTIAL_LOOKUP_TIME_LIMIT` if your vault is slow.
+2. Send a test notification to your webhooks.
+3. If you use external logging, check that new lines arrive.
+4. If your database Secret has `sslmode: verify-ca` or `verify-full`, take a backup and check that it completes.
+5. If you go back to an older version later, see [Going back](#going-back).
 
 ## Upgrading to 1.4.2 { #upgrade-142 }
 
