@@ -53,6 +53,7 @@ Things to know:
 - The client secret is never shown again. It appears as `$encrypted$`. Send `$encrypted$` back unchanged to keep it.
 - When you change the `configuration` through the API with `PATCH`, send the **whole** configuration. To switch a login method on or off, send only `{"enabled": false}`.
 - A login method that is disabled refuses logins with the code `authenticator_disabled`. You cannot disable or delete the last enabled one while `DISABLE_LOCAL_AUTH` is on.
+- When a login method is switched off or deleted, or the link of a user to it is removed, the sessions that were made with it end within about 15 seconds (1.4.3). API tokens keep working. While local login is off, an administrator cannot switch off the method of their own session, unless they are linked to another method that is on.
 - Changes to login methods and maps are in the activity stream (secrets are masked). `awx-manage regenerate_secret_key` re-encrypts the stored secrets.
 - Providers must use https. Only for development, the setting `EXTERNAL_AUTH_ALLOW_INSECURE_HTTP` allows http.
 
@@ -240,6 +241,8 @@ Triggers:
 - `{"attributes": {"join_condition": "and", "<claim>": {"equals": "..."}}}`: other claims. Operators: `equals`, `contains`, `matches`, `ends_with`, `in`.
 - `{"always": {}}` and `{"never": {}}`.
 
+In the web UI, each group or value has its own line, and a comma is part of the name (1.4.3). A trigger that the form cannot show is displayed as text and kept as it is. The form of 1.4.2 and older splits a name at a comma, and can drop conditions when you save.
+
 ### Allow only some groups { #allow-maps }
 
 Use **one** `allow` map for "group A or group B", and let it list both groups:
@@ -283,7 +286,7 @@ Users from AWX {{ awx.version }} who logged in with LDAP, SAML, OIDC or social l
 
 To link such people to their old user, with their teams, roles and job history, switch on **Link existing users** (`LINK_EXISTING_USERS`) on the login method. Then at a first login Belfry links the person to an existing user only when all of this is true:
 
-- the user name (or, when the e-mail address is trusted, the e-mail address) matches exactly and only one user matches;
+- the user name (or, when the e-mail address is trusted, the e-mail address) matches and only one user matches. Since 1.4.3 the letter case of A to Z does not matter: `alice` matches `Alice`;
 - the user is active and has **no usable password**;
 - the user is **not a superuser or system auditor**;
 - the user is not linked to another login yet.

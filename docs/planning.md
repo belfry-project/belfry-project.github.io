@@ -70,7 +70,7 @@ spec:
 | `target_session_attrs` | Optional. For a cluster of servers: `read-write` or `primary` connect only to a server that accepts writes. |
 | `type` | `unmanaged` for an external database. Only `managed`, the value the operator writes in the secret of its own database, makes the operator run PostgreSQL. |
 
-With `verify-ca` and `verify-full`, the application checks the server certificate against the CA bundle of its pods. The operator's backup job runs `pg_dump` with the host, port, user and database of the secret, but does not pass `sslmode`. See [database configuration](https://belfry-project.github.io/docs/operator/user-guide/database-configuration.html) in the operator reference for the other fields.
+With `verify-ca` and `verify-full`, the application checks the server certificate against the CA bundle of its pods. Since 1.4.3, backups and restores do the same. In 1.4.2 and older they did not pass `sslmode`. See [database configuration](https://belfry-project.github.io/docs/operator/user-guide/database-configuration.html) in the operator reference for the other fields.
 
 ### Who makes the backups
 

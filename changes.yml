@@ -22,6 +22,231 @@ categories:
 
 changes:
   - category: fixes
+    title: A session ends with its login method
+    description: >-
+      When an external login method is switched off or deleted, or a user is no longer linked to
+      it, the sessions made with it end within about 15 seconds. API tokens are not affected.
+    links:
+      - belfry-project/belfry#180
+
+  - category: fixes
+    title: Stricter checks of projects, inventory sources, logging and notifications
+    description: >-
+      Values that a job passes to a command stay single values, and names that start with a dash
+      are refused. The path of an inventory source must stay inside its project. The settings of
+      external logging are checked. A notification is sent to the address that was checked.
+    links:
+      - belfry-project/belfry#180
+
+  - category: fixes
+    title: Backups and restores check the certificate of the database
+    description: >-
+      They use the sslmode of the database Secret, and with verify-ca and verify-full the
+      certificate authorities of bundle_cacert_secret, as the application does.
+    links:
+      - belfry-project/belfry-operator#103
+
+  - category: fixes
+    title: The form for login maps keeps every rule
+    description: >-
+      Each group or value has its own line, and a comma is part of the name. Groups and
+      attributes together, numbers, and rules that the form cannot show are kept as saved.
+    links:
+      - belfry-project/belfry-ui#53
+
+  - category: fixes
+    title: Changing the secret key covers all saved values, with a check and a repair
+    description: >-
+      awx-manage regenerate_secret_key now also re-encrypts the password answers saved in
+      schedules, workflow steps and saved launch settings, and keeps "Prompt on launch" of
+      credentials. It stops without a change and names the objects when a value cannot be
+      read. New options: --dry-run (check only) and --repair-only, with TOWER_OLD_SECRET_KEY,
+      for installations where the key was changed with an older version.
+    links:
+      - belfry-project/belfry#150
+
+  - category: fixes
+    title: Jobs and workflows go on when one of them cannot be started
+    description: >-
+      A job with saved passwords that cannot be read, or a workflow step that cannot be made,
+      no longer stops other jobs and workflows. A step that waits for all parents counts a
+      parent that ended with an error or was canceled as failed. A job whose start message was
+      lost is marked as failed after about 10 minutes. A task pod that stops for a newer
+      version shows as not ready.
+    links:
+      - belfry-project/belfry#147
+      - belfry-project/belfry#166
+      - belfry-project/belfry#158
+
+  - category: fixes
+    title: The web interface saves only what you changed
+    description: >-
+      Editing a schedule, a workflow step, a survey question, variables, a credential or a
+      notification template no longer changes other values. A workflow step follows its
+      template: a step of a "Check" template stays "Check". An emptied limit is saved, and
+      shown, as empty.
+    links:
+      - belfry-project/belfry-ui#41
+      - belfry-project/belfry-ui#42
+      - belfry-project/belfry-ui#43
+      - belfry-project/belfry-ui#44
+      - belfry-project/belfry-ui#46
+      - belfry-project/belfry-ui#52
+
+  - category: fixes
+    title: The inventory file of a source from a project can be chosen or typed
+    description: >-
+      The list also shows YAML inventories, a path that is not in the list can be typed, and
+      the choice "/ (project root)" works.
+    links:
+      - belfry-project/belfry#174
+      - belfry-project/belfry-ui#45
+
+  - category: fixes
+    title: Work that was lost in a restart is done after all
+    description: >-
+      An inventory that stays marked for deletion is deleted, a copy that cannot be made is
+      refused with "try again in a moment", and the folder of a deleted project is removed
+      later. The receptor configuration is checked every 10 minutes.
+    links:
+      - belfry-project/belfry#167
+
+  - category: fixes
+    title: Schedules and surveys
+    description: >-
+      An edited schedule shows its new start. Rules that can never match a date are refused,
+      checks also work in lower case, and frequent rules with a far end date are fast. The
+      default of a multiselect survey question is used by schedules, workflow steps and the
+      API. An approval that is decided at the moment of its time limit keeps the decision.
+    links:
+      - belfry-project/belfry#148
+      - belfry-project/belfry#155
+      - belfry-project/belfry#156
+
+  - category: fixes
+    title: Text output of jobs shows backslashes and tabs as they are
+    description: >-
+      The text formats and downloads of job output doubled backslashes and showed tabs as the
+      two characters backslash and t. A NUL character no longer keeps a job from its final
+      status.
+    links:
+      - belfry-project/belfry#156
+
+  - category: fixes
+    title: Notifications that did not arrive are shown as failed
+    description: >-
+      A webhook message with a body that is not valid JSON, an answer outside 200 to 299 and a
+      notification without recipients now fail with a reason. A message lists at most 500
+      hosts (NOTIFICATION_MAX_HOSTS). IRC keeps to the send time limit. Lost notifications are
+      shown on their job, and one destination that does not answer does not hold up the others.
+    links:
+      - belfry-project/belfry#170
+      - belfry-project/belfry#152
+
+  - category: fixes
+    title: Webhooks start one job for each delivery
+    description: >-
+      The same delivery that arrives twice at once starts one job. A GitHub ping gets an answer
+      and starts no job. A wrong signature header gives 403 and a missing delivery header gives
+      400. The status that is sent back to the git server no longer holds up job starts.
+    links:
+      - belfry-project/belfry#157
+      - belfry-project/belfry#148
+
+  - category: fixes
+    title: A project update fails when the branch, tag or commit is gone
+    description: >-
+      Before, the update used the old copy and showed successful. Collections and roles are
+      installed again when they are turned on later or when the Galaxy servers change.
+    links:
+      - belfry-project/belfry#160
+      - belfry-project/belfry#152
+
+  - category: fixes
+    title: Time limit for lookups in an external vault
+    description: >-
+      A lookup ends after 60 seconds (CREDENTIAL_LOOKUP_TIME_LIMIT). Before, a job could wait
+      about 20 minutes for Azure Key Vault. A failing lookup names the credential and the field.
+      Azure Key Vault uses the Cloud Environment of the credential.
+    links:
+      - belfry-project/belfry#153
+      - belfry-project/belfry#169
+
+  - category: fixes
+    title: Credentials can be edited while a vault is down, and have clearer messages
+    description: >-
+      A machine credential with an SSH key from a vault can be edited while the vault is down.
+      A NUL character gives 400 with the name of the field. A credential type with a template
+      that fails is refused with the reason.
+    links:
+      - belfry-project/belfry#168
+
+  - category: fixes
+    title: The awx.awx collection no longer starts work twice
+    description: >-
+      After an answer with status 500, 502, 503 or 504, a request that creates or starts
+      something is not sent again. The module stops with a message. The inventory module
+      reports no change when nothing changes.
+    links:
+      - belfry-project/belfry#149
+      - belfry-project/belfry#159
+
+  - category: fixes
+    title: The awx command and awx export and import
+    description: >-
+      --monitor prints all output. --action-timeout ends with exit code 3. Unknown options are
+      reported. Export includes the roles of users and teams, and import goes on after an
+      error in one object.
+    links:
+      - belfry-project/belfry#164
+      - belfry-project/belfry#165
+
+  - category: fixes
+    title: Inventory import, facts, and the clean-up of old jobs
+    description: >-
+      Hosts that swap names can be imported. An inventory that feeds a constructed inventory
+      cannot be deleted while a job runs. Older facts do not replace newer ones. The clean-up
+      keeps the output of jobs that stay.
+    links:
+      - belfry-project/belfry#161
+      - belfry-project/belfry#162
+      - belfry-project/belfry#163
+
+  - category: fixes
+    title: Login methods with an unreadable secret do not break the login page
+    description: >-
+      Linking of migrated users ignores the case of letters. A groups claim that is one text
+      counts as one group. OIDC logins accept a clock difference of 60 seconds.
+    links:
+      - belfry-project/belfry#151
+
+  - category: fixes
+    title: The install bundle of an execution node works on a minimal AlmaLinux 10
+    description: >-
+      The package python3-packaging is installed, the awx user gets the group that the receptor
+      service uses, and the node keeps the host name of its instance in the mesh.
+    links:
+      - belfry-project/belfry#154
+
+  - category: fixes
+    title: Clearer and more complete backups and restores
+    description: >-
+      A failed backup removes its unfinished directory and shows the error. A backup works when
+      no task pod runs and holds the image pull secrets. Secrets are restored byte for byte, and
+      the migration runs after a restore into an existing instance. An AWX resource waits for
+      an unfinished or failed AWXRestore and says so in its status.
+    links:
+      - belfry-project/belfry-operator#96
+
+  - category: fixes
+    title: The Helm chart keeps every value of a Secret as typed
+    description: >-
+      Values with #, : or { were cut off or changed. A number or true/false without quotes in
+      the values file stops with a message. Pull credentials with quotes give valid JSON.
+    links:
+      - belfry-project/helm-charts#29
+
+  - category: fixes
     title: A notification cannot hold up jobs any more
     description: >-
       A destination that never answers blocked a background worker for up to 30 minutes, and in

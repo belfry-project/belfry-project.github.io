@@ -20,6 +20,10 @@ The operator registers two EEs for it, and uses `belfry-ee:<version>` as the Con
 - `AWX EE (<version>)`, e.g. `AWX EE ({{ release.version }})`: `belfry-ee:<version>`, the EE released with your Belfry version. Select it for reproducible jobs.
 - `AWX EE (latest)`: `{{ release.latest_ee_image }}`, the EE of the installed Belfry release. Unlike AWX's rolling `awx-ee:latest`, it only changes when you upgrade Belfry. The name stays, so job templates that use it keep working.
 
+## Execution nodes { #execution-nodes }
+
+The install bundle of an execution node (Instances, Download bundle) works on a minimal AlmaLinux 10 since 1.4.3: it installs `python3-packaging` when it is missing, gives the user `awx` the group `awx` that the receptor service uses (before, podman could not start containers), and keeps the host name of the instance as the name of the node in the mesh, also when `ansible_host` is another address. A node that you installed with an older bundle needs the group by hand, or a new bundle.
+
 ## Building your own
 
 Build your EE **on top of belfry-ee**, so you get its Python, ansible-core and runner, and only add what you need. Install [ansible-builder](https://ansible-builder.readthedocs.io/en/stable/installation/) 3, then:

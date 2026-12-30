@@ -168,7 +168,12 @@ def operator_base(refs):
 
 
 def operator_kubernetes_core(refs):
-    requirements = yaml.safe_load(source('operator', refs, 'requirements.yml'))
+    text = source('operator', refs, 'requirements.yml')
+    # Since Belfry 1.4.3 from git: the commit is pinned, the version is in the comment behind it.
+    from_git = re.search(r'/kubernetes\.core\.git\n(?: +type: git\n)? +version: [0-9a-f]{40} # v?([\d.]+)', text)
+    if from_git:
+        return from_git.group(1)
+    requirements = yaml.safe_load(text)
     for collection in requirements['collections']:
         if collection['name'] == 'kubernetes.core':
             return str(collection['version'])

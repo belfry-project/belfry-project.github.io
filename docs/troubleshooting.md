@@ -126,7 +126,37 @@ Open the notification under **Notifiers**, or `/api/v2/notifications/<id>/`. The
 | `Connection refused`, `the host name could not be resolved` or `Cannot resolve notification URL hostname` | Wrong address or port, or DNS in the cluster | Check the address from the task pod. |
 | `certificate verify failed: unable to get local issuer certificate` | The certificate authority is not in the trust bundle. The message is the same when it **is** there but has no `keyUsage` extension with `Certificate Sign`. | Add the authority with `bundle_cacert_secret`. If it is there, [check the certificate](migrate.md#before-switch) and issue it again. |
 | The address is refused because it is internal | The destination is not a public address | Add it to `NOTIFICATION_IP_ALLOW_LIST` ([details](migrate.md#before-switch)). |
+| `Invalid JSON` with a line and column (1.4.3) | The body of a webhook message is not valid JSON, often because a value from the job has a quote in it | Write values with the filter `tojson`, without quotes around them (example below the table). Before 1.4.3 an empty message was sent and shown as successful. |
+| The status is `failed` with an answer such as 302 or 404 (1.4.3) | Every answer outside 200 to 299 is a failure. A webhook follows redirects 301, 302, 303, 307 and 308 | Use the final address of the destination. |
+| `failed` with no recipients (1.4.3) | The notifier has no channels, numbers or addresses | Fill in the recipients. |
+| The host list in the message is cut (1.4.3) | A message lists at most 500 hosts, those that failed first. `hosts_left_out` says how many are left out | Set `NOTIFICATION_MAX_HOSTS` (0 lists all). |
 | The default text arrives, not your own message | Your message has an error with the data of this job | The log of the task pod says `could not be rendered`, with the name of the template and the error. |
+
+Example of a webhook body that stays valid JSON, also when the job name has a quote in it:
+
+{% raw %}
+```
+{"job": {{ job.name | tojson }}, "status": {{ job.status | tojson }}}
+```
+{% endraw %}
+
+## A credential lookup takes too long { #lookup-time }
+
+Since 1.4.3 a lookup in an external vault (HashiCorp Vault, Azure Key Vault and others) ends after 60 seconds. The job fails and names the credential, the field and the reason. Secret values are not shown. Raise `CREDENTIAL_LOOKUP_TIME_LIMIT` (Settings, System, 5 to 600 seconds) if your vault is slow. A vault that is down no longer stops you from editing a machine credential whose SSH key comes from that vault, or from opening its template. AWS Secrets Manager keeps its own time limits. Azure Key Vault uses the field **Cloud Environment** of the credential for the login address (1.4.3). Before, it was always the public cloud.
+
+## Workflows, jobs and schedules { #workflows-jobs-schedules }
+
+- **A workflow step runs, or does not run, after a parent ended with an error.** A step that waits for **all** parents counts a parent that ended with `error` or `canceled`, or whose template was deleted, as failed (1.4.3).
+- **A job says it was never started and can be launched again.** The start message of the job was lost. Belfry marks such a job as failed after about 10 minutes (1.4.3). Launch it again.
+- **One job or workflow step that cannot be started** (for example because its saved password answer cannot be read, see [secret key](secret-key.md#unreadable)) fails with an explanation. Other jobs and workflows go on (1.4.3). With 1.4.2 and older, cancel that job.
+- **A schedule is refused with a message** since 1.4.3 when its rule can never match a date, such as 30 February. A rule that is already saved does no harm. The limit of 999 for `COUNT` also holds for rules in lower case.
+- **An hourly schedule skips one hour at the end of summer time.** When the clock goes back, the hour that happens twice runs once. This holds for rules with `FREQ=HOURLY` in a time zone that has summer time. A schedule in UTC does not have it. Belfry does not change this yet.
+- **A multiselect survey question with a default** gets that default when a schedule, a workflow step or the API starts the job (1.4.3).
+
+## Webhooks from Git servers { #webhooks }
+
+- **GitHub:** a `ping` event gets an answer and starts no job (1.4.3). A signature header in a wrong form gives 403, a missing delivery header gives 400. The same delivery that arrives twice at once starts one job.
+- **GitLab:** every event that the webhook sends starts a job, because GitLab has no ping and you choose the events in GitLab. Belfry sends the status of a job back for push, tag push and merge request events only. Turn on **only these events** in the GitLab webhook. A **pipeline event** can start extra jobs, because the status that Belfry sends to the commit can cause a new pipeline event, and that starts the next job.
 
 ## What to include in a bug report
 

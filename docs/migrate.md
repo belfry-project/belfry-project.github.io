@@ -50,6 +50,7 @@ Status words used in this guide:
 ## Before you choose
 
 - **Login.** Belfry 1.4.0 has OIDC (Okta, Microsoft Entra ID, others) and SAML, see [Single sign-on](sso.md). LDAP, RADIUS and TACACS+ are not in Belfry. See [login methods](#login-methods) below.
+- **Inventory sources from a project.** The path of the inventory file must be relative to the root of the project. Change paths that start with `/` (1.4.3).
 - **Outgoing connections.** Check notifications to internal addresses and company certificate authorities **before** you switch: [Before you switch](#before-switch).
 - **Local login.** If `DISABLE_LOCAL_AUTH` is on in AWX (Settings, Authentication), switch it off **before** you migrate. It stays on in Belfry, where no login method exists yet, so nobody could log in with a password. The way back is `awx-manage enable_local_authentication --enable` in the task pod.
 - **Time.** In place: a maintenance window of minutes to hours (the database is migrated). Side by side: the same window at the end, plus the time to prepare.
